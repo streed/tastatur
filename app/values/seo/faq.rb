@@ -126,9 +126,10 @@ module Seo
           "two things — deriving a rotating digest and looking up a country code — and are then " \
           "out of scope. Neither is written to the database, to a log, or to disk anywhere.",
 
-          "What is stored is a truncated HMAC that is scoped to one site and one 24-hour window, a " \
+          "What is stored is a truncated HMAC that is scoped to one site and one day, a " \
           "page path with personal data stripped out of it, a referrer host, a country code, and " \
-          "four coarse facts about the browser. That is the whole of it, and none of it resolves " \
+          "the browser family and major version, the operating system and its major version, and " \
+          "whether it is a desktop, phone or tablet. That is the whole of it, and none of it resolves " \
           "to a person once the day's secret is destroyed."
         ],
         links: [
