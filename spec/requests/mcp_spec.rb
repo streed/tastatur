@@ -84,7 +84,8 @@ RSpec.describe "POST /mcp", type: :request do
       tools = result["tools"]
 
       expect(tools.map { |t| t["name"] }).to include("list_sites", "describe_site", "get_summary", "get_timeseries",
-                                                      "get_breakdown", "get_event_properties", "get_goals", "get_funnel", "get_campaigns")
+                                                      "get_breakdown", "get_event_properties", "get_goals", "get_funnel",
+                                                      "run_chart_query", "get_campaigns")
       expect(tools).to all(satisfy { |t| t.dig("annotations", "readOnlyHint") == true })
     end
 
@@ -248,6 +249,31 @@ RSpec.describe "POST /mcp", type: :request do
       call_tool("get_funnel", { funnel_id: funnel.public_id, period: "7d" })
 
       expect(payload["data"]["steps"].map { |s| s["visitors"] }).to eq([1, 1])
+    end
+
+    it "runs a chart query" do
+      call_tool("run_chart_query", { period: "7d", query: "visitors{country=\"DE\"} as \"Germany\"\npageviews" })
+      data = payload["data"]
+
+      expect(data["unit"]).to eq("count")
+      expect(data["series"].map { |s| s["label"] }).to eq(%w[Germany pageviews])
+      expect(data["series"].first["points"].sum { |p| p["value"] }).to eq(1.0)
+      expect(data["series"].first["points"].size).to eq(7)
+    end
+
+    it "returns a chart query's mistake as a tool error the model can read" do
+      call_tool("run_chart_query", { query: "cumulative(visitors)" })
+
+      expect(result["isError"]).to be(true)
+      expect(result["content"].first["text"]).to include("cannot total")
+    end
+
+    it "cannot chart another site's funnel" do
+      create(:funnel, site: create(:site), name: "Foreign")
+      call_tool("run_chart_query", { query: 'funnel("Foreign")' })
+
+      expect(result["isError"]).to be(true)
+      expect(result["content"].first["text"]).to include("no funnel named")
     end
 
     it "cannot reach another site's funnel" do

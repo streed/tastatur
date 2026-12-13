@@ -14,7 +14,7 @@
 <%= turbo_frame_tag "dashboard", data: { turbo_action: "advance" } do %>
   <div class="grid md:grid-cols-2 gap-6 items-start">
     <% report.widgets.each do |result| %>
-      <div class="<%= "md:col-span-2" if result.widget.kind.in?(%w[timeseries goals funnel]) %>">
+      <div class="<%= "md:col-span-2" if result.widget.kind.in?(%w[timeseries goals funnel chart]) %>">
         <%= render "sites/dashboards/widget",
                    site: site, report: report, result: result, editable: editable,
                    configuring: configuring %>

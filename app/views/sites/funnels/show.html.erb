@@ -66,6 +66,19 @@
     </div>
   </div>
 
+  <%# --- Over time. Each visitor is counted in the interval they ENTERED, so
+      a point reads "of the people who started then, how many got this far".
+      See Analytics::FunnelTimeseries. -%>
+  <div class="card mt-6">
+    <div class="card-head">
+      <h2 class="text-sm font-semibold">Over time</h2>
+      <span class="label">Share of entrants reaching each step, by when they entered</span>
+    </div>
+    <div class="card-body pt-5">
+      <%= query_chart(funnel_trend_chart(@funnel, @trend, interval: @period.interval)) %>
+    </div>
+  </div>
+
   <p class="text-[12px] text-muted mt-4 max-w-2xl leading-relaxed">
     Steps are matched in order: each step is searched only in the window after the previous step
     was reached for that same visitor. A visitor who backtracks and returns still counts, which a

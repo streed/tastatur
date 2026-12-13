@@ -1,0 +1,50 @@
+<%# One row of the chart builder. Locals: line (QueryBuilderLine), index (an
+    integer, or the template placeholder), site.
+
+    These fields live under `query_builder[lines][…]`, outside the widget's own
+    param scope, and are never saved: query_builder_controller.js reads them and
+    writes the query text into the widget's `query` field. See QueryBuilderLine.
+    The controller finds each field by the end of its name ([measure], [event]…)
+    because the combobox's markup owns its own data attributes.
+
+    The event and the filter value are value-picker comboboxes, each in its own
+    picker element: the event one is fixed to event names, the filter one swaps
+    its list with the dimension chosen beside it, exactly as a saved filter pair
+    does. -%>
+<%= fields "query_builder[lines][#{index}]", model: line, builder: TastaturFormBuilder do |l| %>
+  <div class="border border-rule rounded p-4 space-y-4" data-query-builder-target="line">
+    <div class="grid sm:grid-cols-3 gap-4">
+      <%= l.field :measure, "Measure", as: :select,
+                  choices: Analytics::Query::Builder::MEASURES.map { |key, label| [label, key] } %>
+
+      <div data-query-builder-needs="event" data-controller="value-picker"
+           data-value-picker-source-value="<%= OffersKnownValues::KNOWN_VALUES_DOM_ID %>"
+           data-value-picker-group-value="event">
+        <%= l.field :event, "Event", as: :combobox, placeholder: "Signup" %>
+      </div>
+
+      <div data-query-builder-needs="funnel">
+        <%= l.field :funnel, "Funnel", as: :select, include_blank: "Choose a funnel",
+                    choices: site.funnels.ordered.map(&:name) %>
+      </div>
+
+      <%= l.field :transform, "Show", as: :select,
+                  choices: Analytics::Query::Builder::TRANSFORMS.map { |key, label| [label, key] } %>
+    </div>
+
+    <div class="grid sm:grid-cols-[1fr_1fr_1fr_auto] gap-4 items-end">
+      <div class="contents" data-query-builder-needs="filter" data-controller="value-picker"
+           data-value-picker-source-value="<%= OffersKnownValues::KNOWN_VALUES_DOM_ID %>">
+        <%= l.field :filter_dimension, "Only where", as: :select, include_blank: "All traffic",
+                    choices: filter_dimension_choices.reject { |_, key, _| key == "event" },
+                    data: { value_picker_target: "kind", action: "change->value-picker#kindChanged" } %>
+        <%= l.field :filter_value, "is", as: :combobox, placeholder: "DE" %>
+      </div>
+      <%= l.field :label, "Label (optional)", placeholder: "Defaults to the query" %>
+      <button type="button" class="btn btn-quiet btn-sm text-negative mb-0.5"
+              data-action="query-builder#remove">
+        Remove
+      </button>
+    </div>
+  </div>
+<% end %>

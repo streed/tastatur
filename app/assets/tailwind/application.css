@@ -125,6 +125,17 @@
   --color-signal:     #c1440e;   /* series 1 — visitors, primary action */
   --color-petrol:     #00628f;   /* series 2 — pageviews */
 
+  /* Series 3–6, for query charts (QueryChartHelper), which carry up to six
+     lines. In this fixed order after signal and petrol, the six validate as a
+     categorical set on --color-surface: every slot inside L 0.43–0.78 and
+     chroma ≥ 0.10, worst adjacent CVD ΔE 11.5 (deutan, series-6↔series-5),
+     worst adjacent normal-vision ΔE 20.5 (series-3↔petrol), all ≥ 3:1.
+     Never reorder or cycle them: a line keeps its colour by position. */
+  --color-series-3:   #00a07a;
+  --color-series-4:   #6a4ce2;
+  --color-series-5:   #b07d00;
+  --color-series-6:   #d6457f;
+
   /* Funnel stages. Validated ordinal ramp: monotone lightness, single hue
      (8° spread), light end 2.10:1 against the surface. */
   --color-stage-1:    #e3a280;

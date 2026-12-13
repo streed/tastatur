@@ -55,6 +55,8 @@ module Dashboards
                                               filters: widget.saved_filters).value!)
       when "funnel"
         funnel_result(widget)
+      when "chart"
+        chart_result(widget)
       end
     end
 
@@ -123,6 +125,18 @@ module Dashboards
       in Success(report) then ok(widget, report)
       in Failure(:not_enough_steps) | Failure(:step_without_a_match)
         WidgetResult.new(widget: widget, status: :invalid)
+      end
+    end
+
+    # A query is re-checked on every render: a funnel it names may have been
+    # renamed or deleted since it was saved. The error travels to the widget,
+    # which states it — the author can fix it, and a reader of a shared
+    # dashboard at least learns why the chart is not there.
+    def chart_result(widget)
+      case Analytics::Query::Run.call(site: @site, period: @period, query: widget.query.to_s,
+                                      filters: widget.saved_filters)
+      in Success(chart) then ok(widget, chart)
+      in Failure(error) then WidgetResult.new(widget: widget, status: :query_error, data: error)
       end
     end
 

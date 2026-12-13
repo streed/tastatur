@@ -51,6 +51,8 @@
           <p class="text-sm text-ink-2">
             <% if result.status == :missing_funnel %>
               The funnel this widget showed has been deleted.
+            <% elsif result.status == :query_error %>
+              This chart's query no longer works: <%= result.data.message %>
             <% else %>
               This widget's configuration no longer matches anything that can be reported.
             <% end %>
