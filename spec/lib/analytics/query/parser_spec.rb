@@ -80,7 +80,9 @@ RSpec.describe Analytics::Query::Parser do
       "visitors as \"  \"" => "cannot be empty",
       "rate(visitors" => "a closing )",
       "visitors @ 2" => "Unexpected character",
-      "* visitors" => "Expected a metric, a function or a number"
+      "* visitors" => "Expected a metric, a function or a number",
+      "visitors * #{"9" * 400}" => "Numbers in a query are at most",
+      "visitors * 1000000000001" => "Numbers in a query are at most"
     }.each do |text, message|
       it "refuses #{text.inspect}" do
         result = parse(text)

@@ -22,6 +22,7 @@ module Analytics
 
       MAX_LENGTH = 2_000
       MAX_DEPTH = 24
+      MAX_NUMBER = 1e12
 
       Token = Struct.new(:type, :value, :position)
 
@@ -90,7 +91,12 @@ module Analytics
               i += 1 while i < @text.length && @text[i].match?(/[0-9]/)
             end
             literal = @text[start...i]
-            tokens << Token.new(:number, literal.include?(".") ? literal.to_f : literal.to_i, start)
+            value = literal.include?(".") ? literal.to_f : literal.to_i
+            # A 400-digit literal is Infinity as a float, and Infinity times a
+            # zero-visitor day is NaN, which no chart can draw. Nothing a chart
+            # needs to multiply by is anywhere near this.
+            raise Abort.new("Numbers in a query are at most #{MAX_NUMBER.to_i}.", start) if value > MAX_NUMBER
+            tokens << Token.new(:number, value, start)
           when "\"", "'"
             start = i
             value, i = string_at(i)

@@ -132,12 +132,36 @@ module Dashboards
     # renamed or deleted since it was saved. The error travels to the widget,
     # which states it — the author can fix it, and a reader of a shared
     # dashboard at least learns why the chart is not there.
+    #
+    # A chart may take up to Run::MAX_SCANS reads, and a shared dashboard runs
+    # them for anyone holding the link, so a successful chart is cached
+    # briefly. The key is everything the result depends on (the window bounds
+    # are midnight-aligned, so they are stable through the day); editing the
+    # query or its filters is a new key, not a stale read. Failures are not
+    # cached: they are cheap, and an author fixing a funnel name should see it
+    # take effect at once.
+    CHART_TTL = 1.minute
+
     def chart_result(widget)
+      key = chart_cache_key(widget)
+      if (chart = Rails.cache.read(key))
+        return ok(widget, chart)
+      end
+
       case Analytics::Query::Run.call(site: @site, period: @period, query: widget.query.to_s,
                                       filters: widget.saved_filters)
-      in Success(chart) then ok(widget, chart)
+      in Success(chart)
+        Rails.cache.write(key, chart, expires_in: CHART_TTL)
+        ok(widget, chart)
       in Failure(error) then WidgetResult.new(widget: widget, status: :query_error, data: error)
       end
+    end
+
+    def chart_cache_key(widget)
+      digest = Digest::SHA256.hexdigest(
+        [widget.query.to_s, widget.saved_filters.applied.sort.to_json, @site.timezone].to_json
+      )
+      ["dashboards/chart/v1", @site.id, @period.from.to_i, @period.to.to_i, digest].join("/")
     end
 
     def ok(widget, data)

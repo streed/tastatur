@@ -42,7 +42,11 @@ class SharedDashboardsController < ApplicationController
     # widgets carry were saved by the dashboard's AUTHOR, which is the opposite
     # of a viewer-supplied filter: Dashboards::Render takes no filter input at
     # all, so the no-viewer-filters rule holds by construction. k-anonymity
-    # still applies inside every widget, exactly as it does one branch down.
+    # applies to every breakdown widget, exactly as it does one branch down.
+    # Counts over time (timeseries, funnel and chart widgets) are not
+    # suppressed per bucket, here or on the default dashboard; the /privacy
+    # claim is about breakdown rows. Filters on those widgets are the
+    # author's, so what they narrow to is the author's choice to publish.
     if (dashboard = @shared_link.dashboard)
       @report = Dashboards::Render.call(dashboard: dashboard, period: @period).value!
       @shared_link.record_view!

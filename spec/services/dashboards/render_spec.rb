@@ -206,4 +206,40 @@ RSpec.describe Dashboards::Render do
       expect(render(dashboard).widgets.first.status).to eq(:invalid)
     end
   end
+
+  # A shared dashboard runs its charts for anyone holding the link, and one
+  # chart may take a dozen reads, so a successful chart is cached for a minute.
+  describe "chart widgets" do
+    let(:cache) { ActiveSupport::Cache::MemoryStore.new }
+
+    before { allow(Rails).to receive(:cache).and_return(cache) }
+
+    it "reads the events once for repeated renders of the same chart" do
+      dashboard = create(:dashboard, site: site, widgets: [{ kind: "chart", query: "visitors" }])
+      allow(Analytics::Query::Run).to receive(:call).and_call_original
+
+      first = render(dashboard).widgets.first
+      second = render(dashboard).widgets.first
+
+      expect(Analytics::Query::Run).to have_received(:call).once
+      expect(second).to be_ok
+      expect(second.data.lines.first.values).to eq(first.data.lines.first.values)
+    end
+
+    it "keys the cache on the query, so an edited query is never served stale" do
+      dashboard = create(:dashboard, site: site, widgets: [{ kind: "chart", query: "visitors" }])
+      render(dashboard)
+      dashboard.dashboard_widgets.first.update!(query: "pageviews")
+
+      expect(render(dashboard.reload).widgets.first.data.lines.first.label).to eq("pageviews")
+    end
+
+    it "does not cache a query that fails" do
+      dashboard = create(:dashboard, site: site, widgets: [{ kind: "chart", query: "visitors" }])
+      dashboard.dashboard_widgets.first.update_column(:query, "people")
+
+      expect(render(dashboard).widgets.first.status).to eq(:query_error)
+      expect(cache.instance_variable_get(:@data)).to be_empty
+    end
+  end
 end

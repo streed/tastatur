@@ -160,8 +160,12 @@ module Analytics
           raise Invalid.new("A filter value is at most #{Filters::MAX_VALUE} characters.", node.position) if value.length > Filters::MAX_VALUE
         end
 
-        if node.filters.count { |key, _| Filters.property?(key) } > Filters::MAX_PROPERTY_FILTERS
-          raise Invalid.new("At most #{Filters::MAX_PROPERTY_FILTERS} property filters.", node.position)
+        # Counted after the widget's own filters are merged in: Filters keeps
+        # only the first MAX_PROPERTY_FILTERS, and silently dropping one would
+        # draw a broader series than the query says.
+        merged = @base_filters.applied.merge(node.filters)
+        if merged.count { |key, _| Filters.property?(key) } > Filters::MAX_PROPERTY_FILTERS
+          raise Invalid.new("At most #{Filters::MAX_PROPERTY_FILTERS} property filters, counting the widget's own filters.", node.position)
         end
 
         # pageview rows have event_name 'pageview', so an event filter leaves a
@@ -385,8 +389,19 @@ module Analytics
         value.is_a?(Array) ? value.map { |v| v.nil? ? nil : yield(v) } : yield(value)
       end
 
+      # Non-finite values become gaps. Literals are capped in the parser, but
+      # a product of large counts can still overflow, and one NaN would take
+      # the whole dashboard down at render (and a public share link with it).
       def as_series(value, size)
-        value.is_a?(Array) ? value.map { |v| v&.round(4) } : Array.new(size, value.to_f)
+        values = value.is_a?(Array) ? value : Array.new(size, value)
+        values.map { |v| finite(v) }
+      end
+
+      def finite(value)
+        return nil if value.nil?
+
+        float = value.to_f
+        float.finite? ? float.round(4) : nil
       end
 
       # --- Fetching -----------------------------------------------------------

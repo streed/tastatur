@@ -154,8 +154,24 @@ RSpec.describe Analytics::Query::Run do
     end
   end
 
+  # An Infinity or NaN cannot be drawn: the chart helper raises on it, and one
+  # such widget would take down its dashboard, public share link included.
+  it "turns a value too large for a float into a gap rather than Infinity" do
+    huge = values("visitors#{" * 999999999999" * 26}").first
+
+    expect(huge.first(3)).to eq([nil, nil, 0.0])
+    expect(huge).to all(satisfy { |v| v.nil? || v.finite? })
+  end
+
   describe "Failure" do
     def error(query, **) = run(query, **).failure
+
+    it "counts the widget's own property filters toward the limit" do
+      own = Analytics::Filters.new((1..10).to_h { |i| ["props:k#{i}", "v"] })
+      expect(own.applied.size).to eq(10)
+
+      expect(error('visitors{props.extra="v"}', filters: own).message).to include("counting the widget's own filters")
+    end
 
     it "passes syntax errors through" do
       expect(error("visitors{").message).to include("Expected")
