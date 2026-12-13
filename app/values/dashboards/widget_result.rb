@@ -13,15 +13,17 @@ module Dashboards
   #   :invalid         the stored configuration no longer answers to a query —
   #                    a dimension that has left Analytics::Filters::DIMENSIONS,
   #                    a funnel below the minimum step count
+  #   :query_error     a chart widget's query no longer checks out (a funnel it
+  #                    names was renamed); `data` is the Analytics::Query::Error
   class WidgetResult < Dry::Struct
-    STATUSES = %i[ok missing_funnel invalid].freeze
+    STATUSES = %i[ok missing_funnel invalid query_error].freeze
 
     attribute :widget, Types.Instance(DashboardWidget)
     attribute :status, Types::Strict::Symbol.enum(*STATUSES)
 
     # Per kind: Analytics::Summary::Metrics | Array[Analytics::Timeseries::Point] |
     # Analytics::Breakdown::Result | Array[Analytics::GoalReport::Row] |
-    # Analytics::FunnelReport::Report. Nominal on purpose — each per-kind
+    # Analytics::FunnelReport::Report | Analytics::Query::Chart. Nominal on purpose — each per-kind
     # partial is the sole consumer of exactly one of those shapes.
     attribute? :data, Types::Nominal::Any
 

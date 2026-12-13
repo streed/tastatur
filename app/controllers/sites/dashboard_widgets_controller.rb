@@ -111,7 +111,7 @@ module Sites
     def widget_params
       params.expect(
         dashboard_widget: [:kind, :title, :metric, :dimension, :property_name, :row_limit, :funnel_public_id,
-                           { filter_pairs_attributes: [%i[dimension value]] }]
+                           :query, { filter_pairs_attributes: [%i[dimension value]] }]
       ).with_defaults(filter_pairs_attributes: {})
     end
   end

@@ -24,7 +24,12 @@ module Sites
       result = Analytics::FunnelReport.call(funnel: @funnel, period: @period, filters: @filters)
 
       case result
-      in Success(report) then @report = report
+      in Success(report)
+        @report = report
+        # Same funnel, same filters, bucketed by when each visitor entered.
+        # Cannot fail where FunnelReport just succeeded: both refuse the same
+        # two shapes.
+        @trend = Analytics::FunnelTimeseries.call(funnel: @funnel, period: @period, filters: @filters).value!
       in Failure(:not_enough_steps)
         redirect_to edit_site_funnel_path(@site, @funnel), alert: "Add at least two steps first."
       in Failure(:step_without_a_match)

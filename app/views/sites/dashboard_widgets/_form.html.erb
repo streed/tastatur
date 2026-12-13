@@ -24,7 +24,7 @@
     <%= f.field :kind, "Widget", as: :select,
                 choices: [["Stat tile", "stat"], ["Traffic chart", "timeseries"],
                           ["Breakdown", "breakdown"], ["Goal conversions", "goals"],
-                          ["Funnel", "funnel"]],
+                          ["Funnel", "funnel"], ["Chart", "chart"]],
                 data: { widget_config_target: "kind",
                         action: "change->widget-config#kindChanged" } %>
     <%= f.field :title, "Title (optional)", placeholder: "Defaults to the widget's own name" %>
@@ -53,6 +53,55 @@
                 choices: site.funnels.ordered.map { |funnel| [funnel.name, funnel.public_id] },
                 hint: (site.funnels.none? ? "This site has no funnels yet — build one first." : nil),
                 wrapper: "sm:w-1/2 sm:pr-2" %>
+  </div>
+
+  <%# The chart editor. Two halves over ONE stored value, the `query` text:
+      rows a reader can click together, and the text they produce, which can
+      also be written by hand. query_builder_controller.js rewrites the text
+      from the rows on every change; typing into the text detaches the rows
+      (and says so) rather than fighting the author for the field.
+
+      A saved query reopens as rows when Analytics::Query::Builder can show it
+      exactly; otherwise the rows start detached and the text is the editor.
+      Without JavaScript the rows do nothing and the text field is all there
+      is, which is a complete editor on its own. -%>
+  <% lines = chart_builder_lines(widget) %>
+  <div class="space-y-4" data-widget-config-target="section" data-kinds="chart"
+       data-controller="query-builder"
+       data-query-builder-detached-value="<%= lines.nil? %>"
+       data-query-builder-max-value="<%= Analytics::Query::Run::MAX_SERIES %>">
+    <%= fields :query_builder, builder: TastaturFormBuilder do |qb| %>
+      <%= qb.field :template, "Start from", as: :select, include_blank: "Pick a ready-made chart…",
+                   choices: chart_template_choices(site, known_values),
+                   data: { action: "change->query-builder#useTemplate" },
+                   wrapper: "sm:w-1/2 sm:pr-2" %>
+    <% end %>
+
+    <div class="space-y-3" data-query-builder-target="rows"
+         data-action="change->query-builder#rebuild input->query-builder#rebuild">
+      <% (lines || [QueryBuilderLine.blank]).each_with_index do |line, index| %>
+        <%= render "sites/dashboard_widgets/query_builder_line", line: line, index: index, site: site %>
+      <% end %>
+    </div>
+
+    <template data-query-builder-target="template">
+      <%= render "sites/dashboard_widgets/query_builder_line", line: QueryBuilderLine.blank, index: "NEW_LINE", site: site %>
+    </template>
+
+    <div class="flex items-center gap-3">
+      <button type="button" class="btn btn-quiet btn-sm" data-query-builder-target="add"
+              data-action="query-builder#add">
+        Add line
+      </button>
+      <p class="text-[12px] text-muted" data-query-builder-target="status" hidden></p>
+    </div>
+
+    <%= f.field :query, "Query", as: :text_area, rows: 4,
+                class: "font-mono text-[13px]", spellcheck: false,
+                data: { query_builder_target: "query", action: "input->query-builder#editedByHand" },
+                hint: safe_join(["One line per series. ",
+                                 link_to("How chart queries work", docs_path(anchor: "chart-queries"),
+                                         class: "underline", target: "_blank", rel: "noopener")]) %>
   </div>
 
   <%# Filters apply to every kind, so no data-kinds gate. Pairs are value

@@ -123,7 +123,13 @@ RSpec.describe "Privacy invariants" do
     # adding it here fails this spec — which is the entire point. If the new kind
     # is safe, add it and say so in the commit; if it is not, it needs gating out
     # of Dashboards::Render for the share path first.
-    REVIEWED_FOR_PUBLIC_SHARING = %w[stat timeseries breakdown goals funnel].freeze
+    #
+    # `chart` (2026-12-12): a chart query can only name the metrics in
+    # Analytics::Query::Builtins::METRICS, none of which is revenue, and is read
+    # through MetricSeries and FunnelTimeseries, which select no revenue column.
+    # The source scan below covers the query layer so a `revenue` metric added
+    # to the language fails here rather than reaching a share URL.
+    REVIEWED_FOR_PUBLIC_SHARING = %w[stat timeseries breakdown goals funnel chart].freeze
 
     it "has no widget kind that has not been reviewed for the public path" do
       expect(DashboardWidget::KINDS).to match_array(REVIEWED_FOR_PUBLIC_SHARING)
@@ -139,7 +145,13 @@ RSpec.describe "Privacy invariants" do
         "app/views/sites/_dashboard.html.erb",
         "app/views/sites/dashboards/_widgets.html.erb",
         "app/views/sites/dashboards/widgets/*.erb",
-        "app/services/dashboards/render.rb"
+        "app/services/dashboards/render.rb",
+        "app/services/analytics/query/*.rb",
+        "app/lib/analytics/query/*.rb",
+        "app/services/analytics/metric_series.rb",
+        "app/services/analytics/funnel_timeseries.rb",
+        "app/lib/analytics/funnel_chain.rb",
+        "app/helpers/query_chart_helper.rb"
       ).select { |file| file.read.match?(/\b(revenue|mrr|revenue_cents|Revenue::)\b/i) }
 
       expect(offenders).to be_empty,

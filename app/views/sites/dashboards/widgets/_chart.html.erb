@@ -1,0 +1,13 @@
+<%# A chart query (Analytics::Query::Run). Locals: site, report, result (data:
+    Analytics::Query::Chart). The legend is drawn by query_chart itself, inside
+    the body, because the series are whatever the query names. -%>
+<% widget = result.widget %>
+
+<div class="card">
+  <div class="card-head">
+    <h2 class="text-sm font-semibold"><%= widget.display_title %></h2>
+  </div>
+  <div class="card-body pt-5">
+    <%= query_chart(result.data) %>
+  </div>
+</div>

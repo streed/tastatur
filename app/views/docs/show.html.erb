@@ -18,6 +18,7 @@
     ["spa",          "Single-page apps"],
     ["goals",        "Goals"],
     ["funnels",      "Funnels"],
+    ["chart-queries", "Chart queries"],
     ["campaigns",    "Campaigns"],
     ["filters",      "Filtering and sharing"],
     ["csp",          "Content Security Policy"],
@@ -283,6 +284,48 @@
         <% if @example_site %>
           <%= link_to "Build a funnel for #{@example_site.domain}", site_funnels_path(@example_site), class: "btn btn-sm" %>
         <% end %>
+      <% end %>
+
+      <%= render layout: "docs/section",
+                 locals: { id: "chart-queries", title: "Chart queries",
+                           lede: "A chart widget draws any number over time that you can write down. The builder writes it for you; this is what it writes." } do %>
+        <p class="text-[14px] text-ink-2 leading-relaxed">
+          Add a widget to a custom dashboard and choose <strong class="text-ink">Chart</strong>. Pick
+          a ready-made chart or build one row at a time, and the query below the rows is written as
+          you go. You can also edit the query directly. Each line is one series on the chart:
+        </p>
+        <%= render "docs/snippet", code: "visitors\nrolling(visitors, 7) as \"7-day average\"\nrate(visitors{event=\"Signup\"}, visitors) as \"Signup rate\"" %>
+        <div class="card card-body space-y-2.5 text-[13px] text-ink-2">
+          <p><strong class="text-ink">Metrics.</strong>
+            <% Analytics::Query::Builtins::METRICS.each do |name, spec| %>
+              <code><%= name %></code>: <%= spec[:description] %>
+            <% end %></p>
+          <p><strong class="text-ink">Filters</strong> go in braces after a metric:
+            <code>visitors{country="DE", device="mobile"}</code>. The names are the dashboard's
+            filters (<%= safe_join(Analytics::Query::Builtins.field_names.map { |name| tag.code(name) }, ", ") %>),
+            and <code>props.plan="pro"</code> filters on a custom event property.</p>
+          <p><strong class="text-ink">Arithmetic.</strong> Combine series with
+            <code>+ - * /</code> and brackets: <code>pageviews / sessions as "Pages per visit"</code>.
+            Dividing by zero leaves a gap in the line rather than drawing a zero.</p>
+          <p><strong class="text-ink">Functions.</strong></p>
+          <ul class="list-disc pl-5 space-y-1">
+            <% Analytics::Query::Builtins::FUNCTIONS.each_value do |spec| %>
+              <li><code><%= spec[:signature] %></code>: <%= spec[:description] %></li>
+            <% end %>
+          </ul>
+          <p><strong class="text-ink">Labels.</strong> End a line with <code>as "Name"</code>;
+            otherwise the line is labelled with its own query.</p>
+          <p><strong class="text-ink">One scale per chart.</strong> Counts, percentages and ratios
+            cannot share a chart: put a conversion rate and a visitor count in two widgets.</p>
+          <p><strong class="text-ink">Unique visitors do not add up.</strong> Someone who visits on
+            three days is one visitor each day, so <code>cumulative(visitors)</code> is refused.
+            Running totals work on pageviews and events.</p>
+        </div>
+        <p class="text-[14px] text-ink-2 leading-relaxed">
+          Every funnel's page also shows it over time: of the visitors who entered in each
+          interval, the share who reached each later step. The most recent points are marked
+          as still settling until the funnel's window has passed for the people who entered then.
+        </p>
       <% end %>
 
       <%= render layout: "docs/section",

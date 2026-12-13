@@ -11,7 +11,7 @@ class DashboardWidget < ApplicationRecord
   include PubliclyIdentified
   public_identifier
 
-  KINDS = %w[stat timeseries breakdown goals funnel].freeze
+  KINDS = %w[stat timeseries breakdown goals funnel chart].freeze
 
   # Widget vocabulary => Analytics::Summary::Metrics reader. The widget speaks
   # the dashboard's language ("visits"), Metrics speaks the query's
@@ -64,6 +64,14 @@ class DashboardWidget < ApplicationRecord
                      if: -> { funnel_widget? && (new_record? || funnel_id_changed? || kind_changed?) }
   validate :funnel_belongs_to_same_site, if: -> { funnel_id.present? }
 
+  # A chart widget's query is checked on save against the site it will run
+  # on — syntax, names, funnels, units — without reading any events, so an
+  # author finds out a query is wrong in the form rather than on the dashboard.
+  # It is checked again on every render (Dashboards::Render), because a funnel
+  # it names can be renamed or deleted after the save.
+  validates :query, presence: true, length: { maximum: Analytics::Query::Parser::MAX_LENGTH }, if: :chart?
+  validate :query_checks_out, if: -> { chart? && query.present? && dashboard.present? }
+
   # The no-JS form submits every per-kind field regardless of the chosen kind
   # (the sections are merely hidden), so whatever the kind does not use is
   # cleared rather than stored — stored config must mean what the kind says.
@@ -91,6 +99,7 @@ class DashboardWidget < ApplicationRecord
   def timeseries? = kind == "timeseries"
   def goals? = kind == "goals"
   def funnel_widget? = kind == "funnel"
+  def chart? = kind == "chart"
 
   # The stored hash, as the value object every Analytics service takes. The
   # stored shape is exactly Filters#to_param's shape (flat dimensions plus a
@@ -112,6 +121,7 @@ class DashboardWidget < ApplicationRecord
         Analytics::Filters::HUMAN_LABELS.fetch(dimension) { dimension.to_s.humanize }
     when "goals" then "Goal conversions"
     when "funnel" then funnel&.name || "Funnel"
+    when "chart" then "Chart"
     end
   end
 
@@ -180,10 +190,18 @@ class DashboardWidget < ApplicationRecord
     self.metric = nil unless stat?
     self.dimension = nil unless breakdown?
     self.funnel = nil unless funnel_widget?
+    self.query = nil unless chart?
   end
 
   def normalize_filters
     self.filters = Analytics::Filters.new(filters).to_param
+  end
+
+  def query_checks_out
+    case Analytics::Query::Run.check(site: dashboard.site, query: query, filters: saved_filters)
+    in Dry::Monads::Success(_) then nil
+    in Dry::Monads::Failure(error) then errors.add(:query, "has a problem: #{error}")
+    end
   end
 
   def funnel_belongs_to_same_site

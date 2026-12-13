@@ -3,13 +3,7 @@ module Analytics
   #
   # Returns one point per bucket across the whole period, including buckets
   # with no traffic — a chart that silently omits empty days draws a
-  # misleadingly smooth line.
-  #
-  # The gap filling is done in Ruby rather than with generate_series in SQL on
-  # purpose. Stepping a timestamptz by '1 day' across a daylight-saving
-  # boundary is only correct if the database session's TimeZone happens to be
-  # set to the site's zone, which is a fragile thing to depend on. ActiveSupport
-  # gets DST right, and the series is at most a few hundred entries.
+  # misleadingly smooth line. The buckets come from Analytics::Buckets.
   class Timeseries < ApplicationService
     Point = Struct.new(:bucket, :visitors, :pageviews, keyword_init: true)
 
@@ -37,47 +31,10 @@ module Analytics
 
     def period = @scope.period
 
-    # Step size, and how to snap a timestamp to the start of its bucket.
-    #
-    # THE SNAP IS LOAD-BEARING. `time_bucket` aligns to its own origin, not to
-    # whatever date the report happens to start on, and the series generated here
-    # is matched against its output by equality. Starting the series at
-    # `period.from` therefore produced buckets that existed in Ruby and nowhere in
-    # the result set, so every lookup missed and every point read zero.
-    #
-    # It was invisible for day and hour reports, where `period.from` is already
-    # midnight and already aligned, and total for the two coarser intervals.
-    # Measured on the 12-month preset: Ruby generated 52 Friday-aligned weeks, the
-    # database returned Monday-aligned ones, and the chart drew a flat line at zero
-    # against 17,286 real pageviews.
-    #
-    # `:monday` is passed explicitly rather than relying on `Date.beginning_of_week`:
-    # `time_bucket`'s week origin is 2000-01-03, a Monday, and it has no idea what
-    # Rails is configured to think. Verified against the running TimescaleDB for
-    # all four intervals across four timezones and six dates including DST
-    # transitions — ActiveSupport and `time_bucket` agree on every one.
-    SERIES = {
-      "hour" => [1.hour, ->(time) { time.beginning_of_hour }],
-      "day" => [1.day, ->(time) { time.beginning_of_day }],
-      "week" => [1.week, ->(time) { time.beginning_of_week(:monday) }],
-      "month" => [1.month, ->(time) { time.beginning_of_month }]
-    }.freeze
-
+    # See Analytics::Buckets for why the series is generated in Ruby and why
+    # the snap to each interval's start is load-bearing.
     def buckets
-      step, snap = SERIES.fetch(period.interval)
-      zone = ActiveSupport::TimeZone[@scope.site.timezone]
-
-      # Snapping can start the series slightly before `period.from` — a 12-month
-      # report beginning on a Friday starts at the preceding Monday. That is
-      # correct: the SQL still only counts events inside the period, so the first
-      # bucket is a partial one, which is exactly how `time_bucket` treats it.
-      cursor = snap.call(period.from.in_time_zone(zone))
-      series = []
-      while cursor < period.to
-        series << cursor
-        cursor += step
-      end
-      series
+      Buckets.for(period, @scope.site.timezone)
     end
 
     def fetch

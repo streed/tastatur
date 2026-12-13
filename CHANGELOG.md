@@ -18,6 +18,21 @@ Two rules specific to this project:
 
 ### Added
 
+- Chart widgets on custom dashboards, built from a small query language
+  (`visitors`, `rate(visitors{event="Signup"}, visitors)`, `rolling(pageviews, 7)`,
+  `previous(visitors)`, `funnel("Checkout")`…). The widget's editor writes the
+  query from rows you click together, offers ready-made charts for the site's own
+  events and funnels, and accepts the text directly; a saved query reopens as rows
+  when the rows can represent it. Up to six lines a chart, on one y-axis: a
+  percentage and a count are refused on the same chart rather than drawn on two
+  scales. `cumulative()` refuses unique visitors and sessions, which do not add up
+  across days. Documented at `/docs#chart-queries`.
+- Every funnel's page charts the funnel over time: of the visitors who entered in
+  each interval, the share who reached each later step. Points whose entrants are
+  still inside the funnel's window are called out as settling.
+- MCP: `run_chart_query`, the same query language for an agent, so a query worked
+  out in conversation can be pasted into a chart widget.
+
 - Core dashboard: visitors, pageviews, sessions, bounce rate and average duration,
   with server-rendered SVG charts and no client-side charting library.
 - Breakdowns for pages, entry pages, referrer sources, countries, browsers, devices
@@ -110,6 +125,23 @@ Two rules specific to this project:
   the policy documents, listing pricing only where billing is actually enabled.
 
 ### Privacy
+
+- Corrected claims on `/privacy`, the policy, the DPA, the docs and the homepage.
+  The user-agent is reduced to five coarse facts, not four: the operating system's
+  major version was stored and hashed and never disclosed, and the page now lists
+  the fields rather than counting them. The salt overlap that keeps a visit
+  spanning midnight in one piece (the retiring salt is read for a further day) is
+  now stated. "Under 24 hours" is now "until midnight in the site's timezone",
+  which is 23 or 25 hours on DST changeover days. The tracker's published size is
+  measured at boot and padded by 2% for the edge's slightly weaker gzip, so it is
+  never smaller than what a browser receives: 4.1 KB, where the homepage still
+  said 3.6. The DPA's sub-processor list is now dated and names the hosting
+  provider, from configuration so a self-hosted instance does not publish ours.
+- Chart widgets store a query's text and nothing else, and read only what the
+  traffic chart already reads. Like that chart (and unlike breakdown rows), their
+  per-interval numbers are not k-suppressed. A chart's filters are chosen by the
+  dashboard's author, never by its reader, so a public shared dashboard still
+  accepts no filters from the person viewing it.
 
 - Custom event property values are now displayed, and are subject to the same
   k-anonymity threshold and complementary suppression as every other breakdown row.

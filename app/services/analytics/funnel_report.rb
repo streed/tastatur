@@ -14,7 +14,8 @@ module Analytics
   # step's timestamp for that same visitor. Step n starts from the set that
   # reached step n-1, so the chain narrows at every stage and each lookup rides
   # the (site_id, visitor_hash, occurred_at) index that exists for exactly this
-  # query.
+  # query. The chain itself is built by Analytics::FunnelChain, which
+  # Analytics::FunnelTimeseries shares.
   #
   # A STEP IS A SET OF ALTERNATIVES. Each step holds one or more conditions and
   # is satisfied by whichever matches FIRST, so the step's predicate is the OR
@@ -54,71 +55,10 @@ module Analytics
     private
 
     def execute(steps)
-      ctes = []
-      binds = []
-      base_sql, base_binds = @scope.raw_conditions(table: "e")
-
-      steps.each_with_index do |step, index|
-        match_sql, match_binds = step_predicate(step)
-
-        if index.zero?
-          # Everyone who reached step 1 within the reporting window.
-          ctes << <<~SQL
-            s0 AS (
-              SELECT e.visitor_hash, MIN(e.occurred_at) AS t
-              FROM events e
-              WHERE #{base_sql}
-                AND #{match_sql}
-              GROUP BY e.visitor_hash
-            )
-          SQL
-          binds.concat(base_binds).concat(match_binds)
-        else
-          # Only events for the same visitor, at or after the previous step,
-          # and inside the funnel's completion window measured from step 1.
-          ctes << <<~SQL
-            s#{index} AS (
-              SELECT p.visitor_hash, MIN(e.occurred_at) AS t
-              FROM s#{index - 1} p
-              JOIN events e
-                ON e.site_id = ?
-               AND e.visitor_hash = p.visitor_hash
-               AND e.occurred_at >= p.t
-               AND e.occurred_at <= p.t + (? * INTERVAL '1 second')
-               AND #{match_sql}
-              GROUP BY p.visitor_hash
-            )
-          SQL
-          binds.concat([@scope.site.id, @funnel.window_seconds]).concat(match_binds)
-        end
-      end
-
+      ctes, binds = FunnelChain.new(funnel: @funnel, steps: steps, scope: @scope).ctes
       selects = steps.each_index.map { |i| "(SELECT COUNT(*) FROM s#{i}) AS step_#{i}" }
 
-      @scope.select_one("WITH #{ctes.join(', ')} SELECT #{selects.join(', ')}", binds)
-    end
-
-    # What it takes to reach one step: any one of its conditions, each of which
-    # is a kind and a matcher that have to hold together.
-    #
-    # The kind test is not redundant with the matcher. A pageview condition
-    # compares `path` and an event condition compares `event_name`, so without
-    # it a custom event named "/pricing" would satisfy a step that asks for the
-    # /pricing page — the same rule Analytics::GoalReport applies for the same
-    # reason. Binds are collected in the order the fragments are concatenated,
-    # which is the order the caller must keep.
-    def step_predicate(step)
-      binds = []
-
-      parts = step.conditions.map do |condition|
-        kind_sql = condition.pageview? ? "e.event_name = 'pageview'" : "e.event_name <> 'pageview'"
-        match_sql, match_binds = condition.matcher.to_sql("e.#{condition.match_column}")
-        binds.concat(match_binds)
-
-        "(#{kind_sql} AND #{match_sql})"
-      end
-
-      ["(#{parts.join(' OR ')})", binds]
+      @scope.select_one("WITH #{ctes} SELECT #{selects.join(', ')}", binds)
     end
 
     def build(steps, counts)
