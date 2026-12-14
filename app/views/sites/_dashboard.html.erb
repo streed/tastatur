@@ -27,6 +27,14 @@
   <%= render "sites/filters", site: site, filters: filters %>
 <% end %>
 
+<%# A frame response only: the period switch sits outside this frame and its
+    links carry the filters that a drill-down just changed. A <turbo-stream> that
+    lands in the document runs as it connects, wherever it is, so this brings the
+    header in step without the drill-down becoming a whole-page load. -%>
+<% if local_assigns[:refresh_period_switch] %>
+  <%= turbo_stream.replace "period-switch", partial: "sites/period_switch", locals: { site: site } %>
+<% end %>
+
 <%# --- Count by ----------------------------------------------------------
     Switches the whole page between who came and how much they did: the
     breakdown panels' numbers, bars and ranking, and which traffic series

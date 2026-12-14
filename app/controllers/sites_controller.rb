@@ -31,14 +31,15 @@ class SitesController < ApplicationController
     @report = Analytics::Dashboard.call(site: @site, period: @period, filters: @filters, metric: @metric).value!
 
     # Drilling into a breakdown row navigates the "dashboard" frame rather than the
-    # whole page, so the response skips the layout, the site header and the period
-    # switcher. The partial emits the <turbo-frame> itself — it has to, since Turbo
-    # swaps in the matching frame from the RESPONSE and there is no layout here to
-    # supply one.
+    # whole page, so the response skips the layout and the site header. The
+    # partial emits the <turbo-frame> itself — it has to, since Turbo swaps in the
+    # matching frame from the RESPONSE and there is no layout here to supply one —
+    # and, asked to, a stream that refreshes the period switch the header holds.
     return unless turbo_frame_request?
 
     render partial: "sites/dashboard",
-           locals: { site: @site, report: @report, filters: @filters, drillable: true }
+           locals: { site: @site, report: @report, filters: @filters, drillable: true,
+                     refresh_period_switch: true }
   end
 
   # `current_account` is nil for a signed-in user who belongs to no account, and

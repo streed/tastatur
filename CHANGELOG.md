@@ -316,6 +316,11 @@ Two rules specific to this project:
 
 ### Fixed
 
+- Changing the period after drilling into a dashboard row dropped the filter
+  just applied. The drill-down refreshed only the dashboard panels, leaving the
+  period buttons in the header pointing at the unfiltered view; the drill-down
+  now refreshes them too.
+
 - The Custom events breakdown's volume column counted pageviews, which none of
   its rows contain, so it read 0 for every event (visible as `pageviews: 0` in
   the MCP `get_breakdown` tool for `dimension: event`). It now counts the

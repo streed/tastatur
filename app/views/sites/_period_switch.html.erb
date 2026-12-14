@@ -1,0 +1,10 @@
+<%# Outside the "dashboard" frame, in the site header, so a drill-down — an
+    in-frame navigation — does not re-render it. Its links carry the filters, so
+    left alone they went stale: drill into a row, pick 7d, and the filter you had
+    just applied was gone. The frame response therefore sends a turbo-stream that
+    replaces this element (see _dashboard.html.erb); the id is what it targets. -%>
+<div class="segmented" id="period-switch">
+  <% %w[today 7d 30d 90d 12mo].each do |key| %>
+    <%= period_link(site, key, Analytics::Period::PRESETS[key].sub("Last ", "")) %>
+  <% end %>
+</div>
