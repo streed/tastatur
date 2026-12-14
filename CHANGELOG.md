@@ -18,6 +18,14 @@ Two rules specific to this project:
 
 ### Added
 
+- A Count switch on a site's dashboard: Visitors or Pageviews (Events, under an
+  event filter). It changes what every breakdown panel shows, ranks by and
+  draws its bars from, so the top pages by pageviews are the top ten by
+  pageviews rather than the top ten by visitors reordered. It also sets which
+  traffic series leads the chart. The choice is in the URL (`?metric=pageviews`)
+  and survives drill-downs and period changes. Not offered on public shared
+  dashboards.
+
 - Chart widgets on custom dashboards, built from a small query language
   (`visitors`, `rate(visitors{event="Signup"}, visitors)`, `rolling(pageviews, 7)`,
   `previous(visitors)`, `funnel("Checkout")`…). The widget's editor writes the
@@ -125,6 +133,11 @@ Two rules specific to this project:
   the policy documents, listing pricing only where billing is actually enabled.
 
 ### Privacy
+
+- Breakdown panels can now display a row's pageviews. Which rows are withheld is
+  still decided on distinct visitors alone, before the rows are ranked, so a row
+  seen by two people is withheld however many pages they read. The withheld
+  rows are the same set in either mode.
 
 - Corrected claims on `/privacy`, the policy, the DPA, the docs and the homepage.
   The user-agent is reduced to five coarse facts, not four: the operating system's
@@ -302,6 +315,11 @@ Two rules specific to this project:
   default points anywhere else.
 
 ### Fixed
+
+- The Custom events breakdown's volume column counted pageviews, which none of
+  its rows contain, so it read 0 for every event (visible as `pageviews: 0` in
+  the MCP `get_breakdown` tool for `dimension: event`). It now counts the
+  events.
 
 - **A page the visitor really did open went uncounted if the browser had
   prerendered it.** The ingest endpoint refuses beacons carrying `Sec-Purpose:

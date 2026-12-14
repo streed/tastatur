@@ -20,6 +20,23 @@ module Analytics
 
     DEFAULT_LIMIT = 10
 
+    # What a panel's rows are ranked by: who was there, or how much they did.
+    # The dashboard's Visitors / Pageviews switch picks one.
+    RANKINGS = %i[visitors pageviews].freeze
+
+    # Orders the rows a panel KEEPS. Called strictly after Suppression.partition,
+    # never before: what is withheld is decided on distinct visitors alone, so a
+    # row seen by two people is withheld however many pages they read, and the
+    # ranking cannot change which rows those are. It only changes which of the
+    # surviving rows make the top N. Ranking first and partitioning second would
+    # be the same set today, and would stop being so the moment partition
+    # depended on order, which complementary suppression's tie-break does.
+    def self.rank(kept, by)
+      return kept unless by == :pageviews
+
+      kept.sort_by { |row| [-row["pageviews"].to_i, -row["visitors"].to_i, row["value"].to_s] }
+    end
+
     # Every panel on the dashboard, from ONE pass over the events.
     #
     # Called once per dimension, this class issues one scan each. The dashboard
@@ -43,7 +60,7 @@ module Analytics
     # by dimension.
     #
     # Returns { dimension => Result }.
-    def self.batch(site:, period:, dimensions:, filters: Filters.new, limit: DEFAULT_LIMIT)
+    def self.batch(site:, period:, dimensions:, filters: Filters.new, limit: DEFAULT_LIMIT, rank_by: :visitors)
       known = dimensions.map(&:to_s).select { |d| Filters::DIMENSIONS.key?(d) }
       return {} if known.empty?
 
@@ -58,7 +75,8 @@ module Analytics
       total = total_from(rows)
 
       known.index_with do |dimension|
-        service = new(site: site, period: period, dimension: dimension, filters: filters, limit: limit)
+        service = new(site: site, period: period, dimension: dimension, filters: filters, limit: limit,
+                      rank_by: rank_by)
 
         if inline.include?(dimension)
           service.result_from(rows.fetch(dimension, []), total_visitors: total)
@@ -92,6 +110,15 @@ module Analytics
       aliases = dimensions.each_index.map { |i| "d#{i}" }
 
       selects = dimensions.each_with_index.map { |dimension, i| "GROUPING(#{aliases[i]}) = 0 THEN '#{dimension}'" }
+
+      # The event panel's rows are custom events, so their volume is the events
+      # themselves. The scope's volume counts pageviews, which no row of that
+      # panel contains, and every row read 0. Same reasoning as
+      # Scope#volume_expression under an event filter, applied to one panel.
+      volume = scope.volume_expression
+      if (event = dimensions.index("event"))
+        volume = "CASE WHEN GROUPING(#{aliases[event]}) = 0 THEN COUNT(*) ELSE #{volume} END"
+      end
       values = aliases.each_with_index.map { |name, i| "GROUPING(#{name}) = 0 THEN #{name}" }
 
       # COUNT(DISTINCT), and NOT the two-phase group-by-(value, visitor) form that
@@ -117,7 +144,7 @@ module Analytics
           CASE #{selects.map { |s| "WHEN #{s}" }.join(' ')} END AS dimension,
           CASE #{values.map { |v| "WHEN #{v}" }.join(' ')} END AS value,
           COUNT(DISTINCT visitor_hash) AS visitors,
-          #{scope.volume_expression}   AS pageviews
+          #{volume}                    AS pageviews
         FROM (
           SELECT visitor_hash, event_name,
                  #{columns.each_with_index.map { |c, i| "#{c} AS #{aliases[i]}" }.join(', ')}
@@ -136,10 +163,11 @@ module Analytics
     end
     private_class_method :total_from
 
-    def initialize(site:, period:, dimension:, filters: Filters.new, limit: DEFAULT_LIMIT)
+    def initialize(site:, period:, dimension:, filters: Filters.new, limit: DEFAULT_LIMIT, rank_by: :visitors)
       @scope = Scope.new(site: site, period: period, filters: filters)
       @dimension = dimension.to_s
       @limit = limit.clamp(1, 500)
+      @rank_by = RANKINGS.include?(rank_by) ? rank_by : :visitors
     end
 
     def call
@@ -169,7 +197,7 @@ module Analytics
       kept, withheld = partition(rows)
 
       Result.new(
-        rows: kept.first(@limit).map { |row| to_row(row, total_visitors) },
+        rows: self.class.rank(kept, @rank_by).first(@limit).map { |row| to_row(row, total_visitors) },
         suppressed_rows: withheld.size,
         suppressed_visitors: withheld.sum { |row| row["visitors"].to_i },
         threshold: @scope.k_threshold
@@ -200,7 +228,7 @@ module Analytics
         SELECT
           #{column}                    AS value,
           COUNT(DISTINCT visitor_hash) AS visitors,
-          #{@scope.volume_expression}  AS pageviews
+          #{@dimension == 'event' ? 'COUNT(*)' : @scope.volume_expression} AS pageviews
         FROM events
         WHERE #{where}
         GROUP BY 1

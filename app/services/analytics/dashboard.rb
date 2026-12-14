@@ -26,13 +26,25 @@ module Analytics
       { dimension: "event", title: "Custom events", only_when_present: true }
     ].freeze
 
-    Report = Struct.new(:site, :period, :filters, :summary, :timeseries,
+    Report = Struct.new(:site, :period, :filters, :metric, :summary, :timeseries,
                         :breakdowns, :properties, :flows, :goals, :realtime, keyword_init: true)
 
-    def initialize(site:, period:, filters: Filters.new)
+    # What the page counts in: visitors, or pageviews (events, under an event
+    # filter). It changes what the breakdown panels show and rank by and which
+    # traffic series leads, and nothing about what is suppressed: that is
+    # decided on distinct visitors in either case (see Breakdown.rank).
+    METRICS = %w[visitors pageviews].freeze
+    DEFAULT_METRIC = "visitors".freeze
+
+    def self.metric_from(value)
+      METRICS.include?(value.to_s) ? value.to_s : DEFAULT_METRIC
+    end
+
+    def initialize(site:, period:, filters: Filters.new, metric: DEFAULT_METRIC)
       @site = site
       @period = period
       @filters = filters
+      @metric = self.class.metric_from(metric)
     end
 
     def call
@@ -41,6 +53,7 @@ module Analytics
           site: @site,
           period: @period,
           filters: @filters,
+          metric: @metric,
           summary: Summary.call(site: @site, period: @period, filters: @filters).value!,
           timeseries: Timeseries.call(site: @site, period: @period, filters: @filters).value!,
           breakdowns: breakdowns,
@@ -76,7 +89,7 @@ module Analytics
     def properties
       return [] unless @filters.event_scoped? || @filters.property_scoped?
 
-      PropertyBreakdown.call(site: @site, period: @period, filters: @filters).value!
+      PropertyBreakdown.call(site: @site, period: @period, filters: @filters, rank_by: @metric.to_sym).value!
                        .map do |name, result|
         {
           dimension: "#{Filters::PROPERTY_PREFIX}#{name}",
@@ -137,7 +150,7 @@ module Analytics
     def breakdowns
       results = Breakdown.batch(
         site: @site, period: @period, dimensions: PANELS.map { |panel| panel[:dimension] },
-        filters: @filters
+        filters: @filters, rank_by: @metric.to_sym
       )
 
       PANELS.filter_map do |panel|

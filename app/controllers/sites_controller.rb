@@ -27,7 +27,8 @@ class SitesController < ApplicationController
 
     @period = Analytics::Period.parse(params[:period], site: @site, from: params[:from], to: params[:to])
     @filters = Analytics::Filters.from_params(params)
-    @report = Analytics::Dashboard.call(site: @site, period: @period, filters: @filters).value!
+    @metric = Analytics::Dashboard.metric_from(params[:metric])
+    @report = Analytics::Dashboard.call(site: @site, period: @period, filters: @filters, metric: @metric).value!
 
     # Drilling into a breakdown row navigates the "dashboard" frame rather than the
     # whole page, so the response skips the layout, the site header and the period
