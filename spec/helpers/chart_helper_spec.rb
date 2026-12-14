@@ -102,4 +102,30 @@ RSpec.describe ChartHelper, type: :helper do
         .to include("<caption>Visitors and pageviews per day</caption>")
     end
   end
+
+  # The dashboard's Count switch picks the lead series: drawn last (on top) with
+  # its area wash and end marker; the other stays as a half-strength line.
+  describe "the lead series" do
+    def svg(lead) = Nokogiri::HTML.fragment(helper.timeseries_chart(points, interval: "day", lead: lead)).at_css("svg")
+
+    def strokes(svg, opacity: nil)
+      svg.css("path[fill=none]").select { |path| path["stroke-opacity"] == opacity }.map { |path| path["stroke"] }
+    end
+
+    it "leads with visitors by default" do
+      chart = svg(:visitors)
+
+      expect(strokes(chart)).to eq(["var(--color-signal)"])
+      expect(strokes(chart, opacity: "0.5")).to eq(["var(--color-petrol)"])
+      expect(chart.css("circle").map { |c| c["fill"] }).to eq(["var(--color-signal)"])
+    end
+
+    it "leads with pageviews when the dashboard counts pageviews" do
+      chart = svg(:pageviews)
+
+      expect(strokes(chart)).to eq(["var(--color-petrol)"])
+      expect(strokes(chart, opacity: "0.5")).to eq(["var(--color-signal)"])
+      expect(chart.css("path[fill=none]").last["stroke"]).to eq("var(--color-petrol)")
+    end
+  end
 end

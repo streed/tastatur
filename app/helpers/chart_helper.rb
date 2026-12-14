@@ -34,13 +34,15 @@ module ChartHelper
   # `volume_label` names the second series — "Pageviews" normally, "Events"
   # when the dashboard is filtered to a custom event and the series carries
   # matching events instead (see Analytics::Scope#volume_expression).
-  def timeseries_chart(points, interval:, volume_label: "Pageviews")
+  # `lead` is the series the dashboard counts in (its Count switch): drawn on
+  # top with its area wash, the other as a muted line behind it.
+  def timeseries_chart(points, interval:, volume_label: "Pageviews", lead: :visitors)
     return content_tag(:p, "No data in this period.", class: "text-sm text-muted py-12 text-center") if points.blank?
 
     tag.div(class: "relative", data: { controller: "chart" }) do
       safe_join([
-        chart_svg(points, volume_label, WIDTH, HEIGHT, css: "hidden sm:block w-full h-auto"),
-        chart_svg(points, volume_label, MOBILE_WIDTH, MOBILE_HEIGHT, css: "sm:hidden block w-full h-auto"),
+        chart_svg(points, volume_label, WIDTH, HEIGHT, lead, css: "hidden sm:block w-full h-auto"),
+        chart_svg(points, volume_label, MOBILE_WIDTH, MOBILE_HEIGHT, lead, css: "sm:hidden block w-full h-auto"),
         tooltip_element(points, interval, volume_label),
         # The same numbers as a real table, visually hidden.
         #
@@ -60,7 +62,7 @@ module ChartHelper
 
   private
 
-  def chart_svg(points, volume_label, width, height, css:)
+  def chart_svg(points, volume_label, width, height, lead, css:)
     plot_w = width - PAD[:left] - PAD[:right]
     plot_h = height - PAD[:top] - PAD[:bottom]
 
@@ -90,8 +92,10 @@ module ChartHelper
     ) do
       safe_join([
         gridlines(ticks, scale_max, x, y, plot_w),
-        series_path(points, :pageviews, x, y, plot_h),
-        series_path(points, :visitors, x, y, plot_h),
+        # The lead series last, so it is drawn on top.
+        *%i[pageviews visitors].sort_by { |key| key == lead ? 1 : 0 }.map do |key|
+          series_path(points, key, x, y, plot_h, muted: key != lead)
+        end,
         hover_targets(points, x, plot_h, plot_w)
       ])
     end
@@ -119,7 +123,7 @@ module ChartHelper
     )
   end
 
-  def series_path(points, key, x, y, plot_h)
+  def series_path(points, key, x, y, plot_h, muted: false)
     values = points.map { |p| p.public_send(key) }
     line = values.each_with_index.map { |v, i| "#{i.zero? ? 'M' : 'L'}#{x.call(i).round(2)},#{y.call(v).round(2)}" }.join(" ")
     area = "#{line} L#{x.call(values.size - 1).round(2)},#{PAD[:top] + plot_h} L#{x.call(0).round(2)},#{PAD[:top] + plot_h} Z"
@@ -127,11 +131,17 @@ module ChartHelper
 
     last_index = values.size - 1
 
+    # A muted series keeps its line, at half strength, and gives up the area
+    # wash and end marker to the lead.
+    stroke = tag.path(d: line, fill: "none", stroke: color, "stroke-width": "2",
+                      "stroke-opacity": (muted ? "0.5" : nil),
+                      "stroke-linejoin": "round", "stroke-linecap": "round",
+                      "vector-effect": "non-scaling-stroke")
+    return stroke if muted
+
     safe_join([
       tag.path(d: area, fill: color, "fill-opacity": "0.10", stroke: "none"),
-      tag.path(d: line, fill: "none", stroke: color, "stroke-width": "2",
-               "stroke-linejoin": "round", "stroke-linecap": "round",
-               "vector-effect": "non-scaling-stroke"),
+      stroke,
       # End marker: r=4 (8px) with a 2px ring in the surface colour so it stays
       # readable where the two series cross.
       tag.circle(cx: x.call(last_index).round(2), cy: y.call(values[last_index]).round(2), r: 4,

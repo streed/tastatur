@@ -39,9 +39,10 @@ module Analytics
     # The number of panels is bounded by IngestEventContract::MAX_PROPS (24),
     # because a property cannot be displayed that could not be sent. So there is
     # no cap here and therefore no silently truncated list of keys.
-    def initialize(site:, period:, filters: Filters.new, limit: DEFAULT_LIMIT)
+    def initialize(site:, period:, filters: Filters.new, limit: DEFAULT_LIMIT, rank_by: :visitors)
       @scope = Scope.new(site: site, period: period, filters: filters)
       @limit = limit.clamp(1, 500)
+      @rank_by = rank_by
     end
 
     # Returns [[property_name, Breakdown::Result], ...], most-seen property
@@ -103,7 +104,7 @@ module Analytics
       kept, withheld = Suppression.partition(rows, threshold: @scope.k_threshold)
 
       Breakdown::Result.new(
-        rows: kept.first(@limit).map { |row| to_row(row, total_visitors) },
+        rows: Breakdown.rank(kept, @rank_by).first(@limit).map { |row| to_row(row, total_visitors) },
         suppressed_rows: withheld.size,
         suppressed_visitors: withheld.sum { |row| row["visitors"].to_i },
         threshold: @scope.k_threshold

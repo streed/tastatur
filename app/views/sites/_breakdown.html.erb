@@ -5,7 +5,10 @@
    # whose dimension name ("props:plan") is the customer's schema rather than
    # our vocabulary. Same rule as `row.value` below, one level up.
    analytics_dimension = panel[:analytics_dimension] || dimension
-   max = result.rows.map(&:visitors).max.to_i
+   # Visitors or pageviews, per the dashboard's Count switch. The withheld-row
+   # note below stays in visitors either way, because that is what decided it.
+   metric = local_assigns[:metric] || Analytics::Dashboard::DEFAULT_METRIC
+   max = result.rows.map { |row| breakdown_value(row, metric) }.max.to_i
    # Public shared dashboards pass drillable: false. Filtering someone else's
    # audience is a re-identification tool, so the rows are not clickable there
    # and there is no filter state to build a URL from.
@@ -31,14 +34,15 @@
       <%= link_to "Build a link", site_campaigns_path(site), class: "label hover:text-ink",
                   data: { turbo_frame: "_top", analytics_event: "Campaigns Opened" } %>
     <% else %>
-      <span class="label">Visitors</span>
+      <span class="label"><%= breakdown_metric_label(metric, dimension, local_assigns[:filters]) %></span>
     <% end %>
   </div>
 
   <% if result.any? %>
     <div>
       <% result.rows.each_with_index do |row, index| %>
-        <% width = max.zero? ? 0 : ((row.visitors.to_f / max) * 100).round(1) %>
+        <% value = breakdown_value(row, metric)
+           width = max.zero? ? 0 : ((value.to_f / max) * 100).round(1) %>
 
         <%# The bar is a background wash scaled to the row's share of the largest
             value, so the label and its magnitude share one line. %>
@@ -53,7 +57,7 @@
             <% end %>
           </span>
 
-          <span class="num font-medium shrink-0"><%= metric_number(row.visitors) %></span>
+          <span class="num font-medium shrink-0"><%= metric_number(value) %></span>
         <% end %>
 
         <%# Drilling in is how a filter gets applied, so it reports the dimension

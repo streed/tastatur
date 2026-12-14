@@ -1,6 +1,7 @@
 <% summary = report.summary
    drillable = local_assigns.fetch(:drillable, true)
-   filters = local_assigns[:filters] %>
+   filters = local_assigns[:filters]
+   metric = report.metric || Analytics::Dashboard::DEFAULT_METRIC %>
 
 <%# The turbo-frame lives INSIDE this partial, not around it.
 
@@ -24,6 +25,21 @@
     Left outside, the panels would filter and nothing on screen would say so. -%>
 <% if drillable && filters %>
   <%= render "sites/filters", site: site, filters: filters %>
+<% end %>
+
+<%# --- Count by ----------------------------------------------------------
+    Switches the whole page between who came and how much they did: the
+    breakdown panels' numbers, bars and ranking, and which traffic series
+    leads. The stat row already shows both and does not change. Owner-only:
+    the public shared dashboard takes no input but the period. -%>
+<% if drillable %>
+  <div class="flex items-center justify-end gap-3 mb-4">
+    <span class="label">Count</span>
+    <div class="segmented">
+      <%= metric_link(site, "visitors", "Visitors") %>
+      <%= metric_link(site, "pageviews", volume_label(filters)) %>
+    </div>
+  </div>
 <% end %>
 
 <%# --- Stat row -------------------------------------------------------------
@@ -60,17 +76,20 @@
     <%# Legend is always present for two series — identity must never depend on
         colour-matching alone. -%>
     <div class="flex items-center gap-5 text-[12px] text-ink-2">
-      <span class="flex items-center gap-2">
-        <span class="inline-block w-3 h-0.5 bg-signal" aria-hidden="true"></span>Visitors
-      </span>
-      <span class="flex items-center gap-2">
-        <span class="inline-block w-3 h-0.5 bg-petrol" aria-hidden="true"></span><%= volume_label(filters) %>
-      </span>
+      <%# The leading series first, and the other one marked as the muted line
+          it is drawn as. -%>
+      <% legend = [["Visitors", "bg-signal", "visitors"], [volume_label(filters), "bg-petrol", "pageviews"]] %>
+      <% legend.reverse! if metric == "pageviews" %>
+      <% legend.each do |label, swatch, key| %>
+        <span class="flex items-center gap-2 <%= "text-muted" unless key == metric %>">
+          <span class="inline-block w-3 h-0.5 <%= swatch %> <%= "opacity-50" unless key == metric %>" aria-hidden="true"></span><%= label %>
+        </span>
+      <% end %>
     </div>
   </div>
   <div class="card-body pt-6">
     <%= timeseries_chart(report.timeseries, interval: report.period.interval,
-                         volume_label: volume_label(filters)) %>
+                         volume_label: volume_label(filters), lead: metric.to_sym) %>
   </div>
 </div>
 
@@ -118,7 +137,8 @@
 <%# --- Breakdowns ----------------------------------------------------------- %>
 <div class="grid md:grid-cols-2 gap-6">
   <% report.breakdowns.each do |panel| %>
-    <%= render "sites/breakdown", site: site, panel: panel, drillable: drillable %>
+    <%= render "sites/breakdown", site: site, panel: panel, drillable: drillable,
+               metric: metric, filters: filters %>
   <% end %>
 </div>
 
@@ -187,7 +207,8 @@
 
     <div class="grid md:grid-cols-2 gap-6">
       <% report.properties.each do |panel| %>
-        <%= render "sites/breakdown", site: site, panel: panel, drillable: drillable %>
+        <%= render "sites/breakdown", site: site, panel: panel, drillable: drillable,
+               metric: metric, filters: filters %>
       <% end %>
     </div>
   </div>

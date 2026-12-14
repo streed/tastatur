@@ -171,4 +171,49 @@ RSpec.describe Analytics::Breakdown do
       expect(rows.find { |row| row.value == "/b" }.percentage).to eq(50.0)
     end
   end
+
+  # The dashboard's Count switch. Pageviews change which kept rows make the top
+  # N and in what order; they never change which rows are withheld.
+  describe "ranked by pageviews" do
+    it "orders the rows by pageviews, so a page few people read often comes first" do
+      site.update!(k_anonymity_threshold: 0)
+      create_events(site, count: 7, path: "/wide", visitor_prefix: "w", at: 1.day.ago)
+      3.times { |v| 5.times { create_event(site, visitor: "d#{v}", path: "/deep", at: 1.day.ago) } }
+
+      expect(breakdown(rank_by: :pageviews).rows.map(&:value)).to eq(["/deep", "/wide"])
+      expect(breakdown.rows.map(&:value)).to eq(["/wide", "/deep"])
+    end
+
+    it "takes the top N by pageviews, not the top N by visitors reordered" do
+      site.update!(k_anonymity_threshold: 0)
+      create_events(site, count: 3, path: "/wide", visitor_prefix: "w", at: 1.day.ago)
+      10.times { create_event(site, visitor: "one", path: "/deep", at: 1.day.ago) }
+
+      expect(breakdown(rank_by: :pageviews, limit: 1).rows.map(&:value)).to eq(["/deep"])
+    end
+
+    it "withholds exactly the rows it withholds when ranked by visitors" do
+      create_events(site, count: 10, path: "/popular", visitor_prefix: "p", at: 1.day.ago)
+      create_events(site, count: 8, path: "/second", visitor_prefix: "s", at: 1.day.ago)
+      # Two people, forty pageviews: still two people.
+      2.times { |v| 20.times { create_event(site, visitor: "o#{v}", path: "/obscure", at: 1.day.ago) } }
+
+      by_visitors = breakdown
+      by_pageviews = breakdown(rank_by: :pageviews)
+
+      expect(by_pageviews.rows.map(&:value)).to eq(by_visitors.rows.map(&:value))
+      expect(by_pageviews.rows.map(&:value)).to eq(["/popular"])
+      expect([by_pageviews.suppressed_rows, by_pageviews.suppressed_visitors])
+        .to eq([by_visitors.suppressed_rows, by_visitors.suppressed_visitors])
+    end
+
+    it "counts custom events, not pageviews, in the event panel" do
+      site.update!(k_anonymity_threshold: 0)
+      3.times { create_event(site, visitor: "v1", event_name: "Signup", at: 1.day.ago) }
+
+      expect(breakdown(dimension: "event").rows.map { |r| [r.value, r.pageviews] }).to eq([["Signup", 3]])
+      batch = Analytics::Breakdown.batch(site: site, period: period, dimensions: %w[page event]).fetch("event")
+      expect(batch.rows.map { |r| [r.value, r.pageviews] }).to eq([["Signup", 3]])
+    end
+  end
 end

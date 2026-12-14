@@ -3,11 +3,39 @@ module DashboardHelper
   # filtered dashboard shareable, bookmarkable, and survivable across a browser
   # back button — and it means Turbo Frames can refresh a panel by fetching a
   # URL rather than by holding client-side state.
-  def dashboard_url_for(site, period: nil, filters: nil, **overrides)
+  def dashboard_url_for(site, period: nil, filters: nil, metric: @metric, **overrides)
     period ||= @period
     filters ||= @filters
 
-    site_path(site, **period.to_param, **filters.to_param.symbolize_keys, **overrides)
+    site_path(site, **period.to_param, **filters.to_param.symbolize_keys, **metric_param(metric), **overrides)
+  end
+
+  # The default is left out of the URL, so a plain dashboard link stays plain.
+  def metric_param(metric)
+    metric.present? && metric != Analytics::Dashboard::DEFAULT_METRIC ? { metric: metric } : {}
+  end
+
+  # One segment of the Visitors / Pageviews switch. `_top`, not an in-frame
+  # navigation: the period switcher sits outside the "dashboard" frame and its
+  # links carry the metric, so only a whole-page render keeps them in step.
+  def metric_link(site, metric, label)
+    link_to label, dashboard_url_for(site, metric: metric),
+            class: "segment", "aria-current": (@metric == metric).to_s,
+            data: { turbo_frame: "_top", analytics_event: "Metric Changed",
+                    analytics_props: { metric: metric } }
+  end
+
+  # The heading of a breakdown panel's number column.
+  def breakdown_metric_label(metric, dimension, filters)
+    return "Visitors" unless metric == "pageviews"
+    return "Entries" if dimension == "entry_page"
+    return "Events" if dimension == "event" || Analytics::Filters.property?(dimension)
+
+    volume_label(filters)
+  end
+
+  def breakdown_value(row, metric)
+    metric == "pageviews" ? row.pageviews : row.visitors
   end
 
   # The preset key travels with the event because it is our own vocabulary —
