@@ -53,6 +53,33 @@ RSpec.describe "Dashboard drill-down", type: :request do
     end
   end
 
+  # The period switch sits in the site header, outside the frame, and its links
+  # carry the filters. A drill-down left them as they were, so the next period
+  # click dropped the filter just applied. The frame response replaces them.
+  describe "the period switch" do
+    def stream_for_period_switch
+      Nokogiri::HTML(response.body).at_css('turbo-stream[action="replace"][target="period-switch"]')
+    end
+
+    it "is refreshed by a frame response, with the new filter on every link" do
+      get_in_frame site_path(site, page: "/pricing", metric: "pageviews")
+
+      stream = stream_for_period_switch
+      expect(stream).to be_present
+      links = Nokogiri::HTML(stream.at_css("template").inner_html).css("#period-switch a")
+      expect(links.size).to eq(5)
+      expect(links.map { |a| a["href"] }).to all(include("page=%2Fpricing").and(include("metric=pageviews")))
+    end
+
+    it "is rendered in place, with no stream, on an ordinary page load" do
+      get site_path(site, page: "/pricing")
+
+      expect(stream_for_period_switch).to be_nil
+      expect(Nokogiri::HTML(response.body).css("#period-switch a").map { |a| a["href"] })
+        .to all(include("page=%2Fpricing"))
+    end
+  end
+
   it "renders the same frame on an ordinary page load" do
     get site_path(site)
     expect(response.body).to include(%(id="dashboard"))

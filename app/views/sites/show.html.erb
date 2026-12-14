@@ -17,11 +17,7 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-3">
-      <div class="segmented">
-        <% %w[today 7d 30d 90d 12mo].each do |key| %>
-          <%= period_link(@site, key, Analytics::Period::PRESETS[key].sub("Last ", "")) %>
-        <% end %>
-      </div>
+      <%= render "sites/period_switch", site: @site %>
       <%# FIRST OF THE REPORT LINKS, ahead of Dashboards and Goals, because it is
           the screen this product is for. A revenue report reachable only after
           three other tabs is a revenue report nobody finds.
