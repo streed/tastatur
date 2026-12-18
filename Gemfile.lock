@@ -101,7 +101,7 @@ GEM
     connection_pool (3.0.3)
     countries (8.1.0)
       unaccent (~> 0.3)
-    crass (1.0.8)
+    crass (1.0.10)
     cronex (0.15.0)
       tzinfo
       unicode (>= 0.4.4.5)
