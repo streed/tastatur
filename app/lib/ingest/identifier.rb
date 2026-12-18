@@ -42,6 +42,28 @@ module Ingest
       Identity.new(visitor_hash: visitor, session_hash: session, new_session: is_new)
     end
 
+    # The visit this request continues, or nil if there is none live. Never
+    # starts one, and never carries one over from yesterday's salt.
+    #
+    # For the engagement beacon (Event::ENGAGEMENT), which says "the visitor was
+    # still here until now". Two reasons it may only continue a session:
+    #
+    # - A tab left in the background past the session timeout and then closed
+    #   would otherwise open a fresh session holding no pageview: a phantom
+    #   visit, counted as a bounce lasting 0s, which is the very number this
+    #   beacon exists to correct.
+    # - Across the salt rotation the session lives under yesterday's visitor
+    #   hash, and the row would be written under today's. Today would gain a
+    #   visitor who did nothing on it but leave. Dropping the beacon costs only
+    #   the last page's time, for visits in flight at the site's midnight.
+    def continuing
+      visitor = digest(SaltStore.current(@site))
+      session = SessionWindow.new(site_id: @site_id, visitor_hash: visitor).continue
+      return nil if session.nil?
+
+      Identity.new(visitor_hash: visitor, session_hash: session, new_session: false)
+    end
+
     private
 
     # HMAC, not SHA256(salt || message).

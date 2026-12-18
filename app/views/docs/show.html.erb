@@ -86,7 +86,8 @@
         <%= render "docs/snippet", code: %(<script defer data-site="#{token}" src="#{tracker}"></script>) %>
         <p class="text-[14px] text-ink-2 leading-relaxed">
           <code>defer</code> keeps it off the critical path. The script is about <%= Tastatur::TRACKER_SIZE %> over the
-          wire and makes one request per pageview. Visits from
+          wire and makes one request per pageview, and one more when the page is hidden or closed,
+          which is what measures how long the visitor stayed. Visits from
           <code>localhost</code>, private network ranges and <code>file:</code> are ignored, so
           local development will not appear in your numbers.
         </p>
@@ -400,7 +401,7 @@
         </div>
         <div class="card">
           <% [["s", "Site key"], ["u", "Absolute URL of the page or screen"],
-              ["n", %(Event name. Defaults to "pageview")], ["r", "Referrer URL"],
+              ["n", %(Event name. Defaults to "pageview". "$engagement" is reserved for the script's leave beacon)], ["r", "Referrer URL"],
               ["w", "Viewport width in pixels, bucketed server-side"],
               ["p", "Properties object"], ["v", "Revenue in minor units"],
               ["c", "Three-letter currency code"]].each do |key, meaning| %>

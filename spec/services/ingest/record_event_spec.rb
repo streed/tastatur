@@ -101,6 +101,62 @@ RSpec.describe Ingest::RecordEvent do
     end
   end
 
+  # The beacon t.js sends as the page is hidden or closed. It may only extend a
+  # visit, and it is never metered. See docs/architecture/ingest.md, "Engagement".
+  describe "the engagement beacon" do
+    def leave(**payload) = record(n: Event::ENGAGEMENT, **payload)
+
+    def stored
+      Ingest::WriteBuffer.flush!
+      Event.where(site_id: site.id).order(:occurred_at).to_a
+    end
+
+    it "continues the visit the pageview opened, without metering it" do
+      record
+      expect(leave).to be_success
+
+      pageview, engagement = stored
+      expect(engagement.event_name).to eq(Event::ENGAGEMENT)
+      expect(engagement.session_hash).to eq(pageview.session_hash)
+      expect(engagement.visitor_hash).to eq(pageview.visitor_hash)
+      expect(engagement.is_entry).to be(false)
+      expect(usage).to eq(1), "only the pageview is metered"
+    end
+
+    # A tab left in the background past the timeout and then closed. Opening a
+    # session for it would add a visit with no pageview, a 0s bounce.
+    it "is dropped when there is no visit to continue" do
+      expect(leave).to eq(Dry::Monads::Failure(:no_session))
+
+      expect(Ingest::WriteBuffer.depth).to eq(0)
+      expect(site.reload.first_event_at).to be_nil
+    end
+
+    it "is dropped when the visit has timed out" do
+      record
+      # The session key expiring on its TTL, which travel_to cannot move.
+      PRIVACY_REDIS_POOL.with { |r| r.del(*r.keys("#{Ingest::SessionWindow::KEY_PREFIX}*")) }
+
+      expect(leave).to eq(Dry::Monads::Failure(:no_session))
+    end
+
+    it "is still stored past the allowance, which it does not spend" do
+      2.times { record }
+      expect(record).to eq(Dry::Monads::Failure(:plan_limit))
+
+      expect(leave).to be_success
+      expect(stored.map(&:event_name)).to eq(["pageview", "pageview", Event::ENGAGEMENT])
+    end
+
+    it "carries no revenue or properties, whatever it is sent" do
+      record
+      leave(v: 4900, c: "EUR", p: { "plan" => "pro" })
+
+      engagement = stored.last
+      expect([engagement.revenue_cents, engagement.currency, engagement.props]).to eq([nil, nil, nil])
+    end
+  end
+
   describe "on a self-hosted install" do
     before { allow(Tastatur).to receive(:self_hosted?).and_return(true) }
 

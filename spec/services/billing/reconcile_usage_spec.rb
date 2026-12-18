@@ -58,6 +58,20 @@ RSpec.describe Billing::ReconcileUsage do
     expect(Event.where(site_id: site.id).count).to eq(3)
   end
 
+  # The engagement beacon is stored and never metered: Ingest::RecordEvent skips
+  # the quota for it, so the repair must not count it either, or every hour it
+  # would raise a correct counter by the number of times visitors left a page.
+  it "does not meter the engagement beacon" do
+    create_event(site, at: 2.hours.ago)
+    create_event(site, event_name: "Signup", at: 90.minutes.ago)
+    create_event(site, event_name: Event::ENGAGEMENT, at: 1.hour.ago)
+
+    described_class.call(notify: false)
+
+    expect(Billing::UsageMeter.used(account.id)).to eq(2)
+    expect(Event.where(site_id: site.id).count).to eq(3)
+  end
+
   describe "repairing the meter" do
     before { 5.times { |i| create_event(site, visitor: "v#{i}", at: (i + 1).hours.ago) } }
 

@@ -55,7 +55,7 @@
              ["Page path", "The path only — the query string is discarded except utm_* campaign tags, and personal data is stripped from the path itself."],
              ["Referrer host", "news.ycombinator.com, not the full referring URL. The path of a referring page can itself identify someone."],
              ["Window width", "Bucketed server-side into one of five sizes, then discarded. The exact pixel value is never stored."],
-             ["Event name", "\"pageview\", or a custom name the site owner chose."]
+             ["Event name", "\"pageview\", a custom name the site owner chose, or \"$engagement\" — sent once more, with the same fields, when you hide or close the page, so the site can tell how long you stayed. It carries no timer or anything else; only when it arrives is used."]
            ].each do |field, note| %>
           <div class="px-5 py-4 border-b border-rule last:border-b-0">
             <p class="label"><%= field %></p>

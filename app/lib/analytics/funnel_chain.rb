@@ -74,7 +74,7 @@ module Analytics
       binds = []
 
       parts = step.conditions.map do |condition|
-        kind_sql = condition.pageview? ? "e.event_name = 'pageview'" : "e.event_name <> 'pageview'"
+        kind_sql = condition.pageview? ? "e.event_name = 'pageview'" : "(#{Event.custom_sql('e')})"
         match_sql, match_binds = condition.matcher.to_sql("e.#{condition.match_column}")
         binds.concat(match_binds)
 

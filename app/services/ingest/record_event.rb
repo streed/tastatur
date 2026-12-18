@@ -86,16 +86,26 @@ module Ingest
       # on why an invisible rejection is worse than none — and surfaces on the site
       # settings screen as "Over plan limit". The response is still 202, like every
       # other outcome here.
-      unless Billing::EventQuota.allow?(site.account_id)
+      #
+      # The engagement beacon is exempt, and is the one row that is stored and not
+      # counted. It is a measurement of a pageview already paid for, sent by our
+      # own script on every page; counting it would roughly double every
+      # customer's usage for a fix to a number they did not ask us to change.
+      # Billing::ReconcileUsage leaves it out of the meter for the same reason.
+      unless engagement? || Billing::EventQuota.allow?(site.account_id)
         RejectionCounter.record(site_id: site.id, reason: "plan_limit")
         return Failure(:plan_limit)
       end
 
-      identity = Identifier.new(site: site, ip: @ip, agent: agent).call
+      identifier = Identifier.new(site: site, ip: @ip, agent: agent)
+      # An engagement beacon only ever extends a visit; see Identifier#continuing.
+      identity = engagement? ? identifier.continuing : identifier.call
+      return Failure(:no_session) if identity.nil?
+
       referrer = Referrer.new(@payload[:r], utm: utm_params(url), site_domain: site.domain)
 
       WriteBuffer.push(row(site, url, agent, identity, referrer))
-      note_first_event(site)
+      note_first_event(site) unless engagement?
 
       Success(identity)
     rescue *STORAGE_FAILURES => e
@@ -128,11 +138,15 @@ module Ingest
         path: normalize_path(site, url),
         country_code: Geolocation.country_code(@ip),
         screen_class: screen_class,
-        revenue_cents: @payload[:v],
-        currency: @payload[:c]&.upcase,
-        props: @payload[:p].presence
+        # An engagement row carries no revenue and no properties, whoever sent
+        # it: it is not an event anything should sum or break down.
+        revenue_cents: (@payload[:v] unless engagement?),
+        currency: (@payload[:c]&.upcase unless engagement?),
+        props: (@payload[:p].presence unless engagement?)
       }.merge(referrer.to_h).merge(agent.to_h).merge(utm_params(url))
     end
+
+    def engagement? = @payload[:n] == Event::ENGAGEMENT
 
     def parse_url
       URI.parse(@payload[:u].to_s)
