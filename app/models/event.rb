@@ -11,6 +11,28 @@ class Event < ApplicationRecord
   self.implicit_order_column = "occurred_at"
 
   PAGEVIEW = "pageview".freeze
+
+  # Sent by t.js when the page is hidden or closed: "the visitor was still here
+  # until now". It exists for one reason, visit duration. Duration is the span
+  # from a session's first row to its last, and before this the last row was
+  # the last pageview, so the final page of every visit counted as 0s and a
+  # one-page visit always lasted 0s. An engagement row moves the end of the
+  # session to the moment the visitor actually left.
+  #
+  # It is NOT a custom event, and nothing that counts custom events may count
+  # it: not the events panel, goals, funnels, Journeys, realtime, the events
+  # series, or the account's quota. Every such place excludes it with
+  # CUSTOM_SQL below, and the `$` keeps it from colliding with a name a
+  # customer already sends. See docs/architecture/ingest.md, "Engagement".
+  ENGAGEMENT = "$engagement".freeze
+
+  # "A custom event", as SQL. Written as two inequalities rather than NOT IN so
+  # the planner can still prove `event_name <> 'pageview'` and use the partial
+  # index Analytics::Dashboard relies on.
+  def self.custom_sql(table = nil)
+    column = table ? "#{table}.event_name" : "event_name"
+    "#{column} <> '#{PAGEVIEW}' AND #{column} <> '#{ENGAGEMENT}'"
+  end
   DEVICE_TYPES = %w[desktop mobile tablet].freeze
   SCREEN_CLASSES = %w[xs sm md lg xl].freeze
 
@@ -24,7 +46,7 @@ class Event < ApplicationRecord
   end
 
   scope :pageviews, -> { where(event_name: PAGEVIEW) }
-  scope :custom, -> { where.not(event_name: PAGEVIEW) }
+  scope :custom, -> { where.not(event_name: [PAGEVIEW, ENGAGEMENT]) }
   scope :for_site, ->(site) { where(site_id: site.id) }
   scope :between, ->(from, to) { where(occurred_at: from...to) }
   # Not `entries` — ActiveRecord::Relation already defines that method, and

@@ -55,13 +55,20 @@ module Analytics
     end
 
     # Native hourly buckets: every column is already exact for its hour.
+    #
+    # custom_events counts the engagement beacon too, and events_by_hour cannot
+    # be redefined without losing its history, so engagements_by_hour is
+    # subtracted here and in daily_from_aggregates. See
+    # db/migrate/20261218120000_create_engagements_by_hour.rb.
     def hourly_from_aggregate
       where, binds = @scope.aggregate_conditions
 
-      @scope.select_all(<<~SQL, binds)
-        SELECT bucket, visitors, sessions, pageviews, custom_events AS events
-        FROM events_by_hour
-        WHERE #{where}
+      @scope.select_all(<<~SQL, binds * 2)
+        SELECT h.bucket, h.visitors, h.sessions, h.pageviews,
+               h.custom_events - COALESCE(g.engagements, 0) AS events
+        FROM (SELECT * FROM events_by_hour WHERE #{where}) h
+        LEFT JOIN (SELECT bucket, engagements FROM engagements_by_hour WHERE #{where}) g
+          USING (bucket)
       SQL
     end
 
@@ -72,13 +79,13 @@ module Analytics
       where, binds = @scope.aggregate_conditions
       bucket = @scope.bucket_expression("bucket")
 
-      @scope.select_all(<<~SQL, binds * 3)
+      @scope.select_all(<<~SQL, binds * 4)
         SELECT
           COALESCE(v.bucket, s.bucket, p.bucket) AS bucket,
           COALESCE(v.visitors, 0)                AS visitors,
           COALESCE(s.sessions, 0)                AS sessions,
           COALESCE(p.pageviews, 0)               AS pageviews,
-          COALESCE(p.events, 0)                  AS events
+          COALESCE(p.events, 0) - COALESCE(g.engagements, 0) AS events
         FROM (
           SELECT #{bucket} AS bucket, COUNT(DISTINCT visitor_hash) AS visitors
           FROM visitor_days WHERE #{where} GROUP BY 1
@@ -91,6 +98,10 @@ module Analytics
           SELECT #{bucket} AS bucket, SUM(pageviews) AS pageviews, SUM(custom_events) AS events
           FROM events_by_hour WHERE #{where} GROUP BY 1
         ) p USING (bucket)
+        LEFT JOIN (
+          SELECT #{bucket} AS bucket, SUM(engagements) AS engagements
+          FROM engagements_by_hour WHERE #{where} GROUP BY 1
+        ) g ON g.bucket = p.bucket
       SQL
     end
 
@@ -106,7 +117,7 @@ module Analytics
           COUNT(DISTINCT visitor_hash)                     AS visitors,
           COUNT(DISTINCT session_hash)                     AS sessions,
           COUNT(*) FILTER (WHERE event_name = 'pageview')  AS pageviews,
-          COUNT(*) FILTER (WHERE event_name <> 'pageview') AS events
+          COUNT(*) FILTER (WHERE #{Event.custom_sql})      AS events
         FROM events
         WHERE #{where}
         GROUP BY 1

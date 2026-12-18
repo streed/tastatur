@@ -228,7 +228,7 @@ namespace :tastatur do
     rows.each_slice(2_000) { |slice| Ingest::WriteBuffer.insert_all(slice.map(&:stringify_keys)) }
 
     puts "Refreshing continuous aggregates..."
-    %w[events_by_hour visitor_days session_days].each do |view|
+    %w[events_by_hour engagements_by_hour visitor_days session_days].each do |view|
       ActiveRecord::Base.connection.execute("CALL refresh_continuous_aggregate('#{view}', NULL, NULL)")
     end
 

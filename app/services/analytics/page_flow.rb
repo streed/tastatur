@@ -212,7 +212,8 @@ module Analytics
     #
     # With events excluded this is byte-for-byte the predicate the report has
     # always used, so the pages-only plan (and the measurement in the note above)
-    # is unchanged.
+    # is unchanged. With events included, the engagement beacon is still left
+    # out: it marks the visitor leaving a page, not a step they took.
     def labelled_cte(where)
       <<~SQL
         labelled AS (
@@ -220,7 +221,7 @@ module Analytics
                  CASE WHEN event_name = 'pageview' THEN 'pageview' ELSE 'event' END AS kind,
                  CASE WHEN event_name = 'pageview' THEN path ELSE event_name END AS value
           FROM events
-          WHERE #{where}#{" AND event_name = 'pageview'" unless @include_events}
+          WHERE #{where}#{@include_events ? " AND event_name <> '#{Event::ENGAGEMENT}'" : " AND event_name = 'pageview'"}
         )
       SQL
     end

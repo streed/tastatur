@@ -51,6 +51,13 @@ module Ingest
       [fresh, true]
     end
 
+    # The live session id, with its window pushed back, or nil. Never creates
+    # one: this is for a beacon that can only continue a visit, the engagement
+    # beacon, which must not open a session that has no pageview in it.
+    def continue
+      touch
+    end
+
     # The live session id for this visitor, or nil. Does not create one.
     def existing
       PRIVACY_REDIS_POOL.with do |redis|

@@ -97,7 +97,7 @@ module Analytics
     #               else, which is every row on the site and tells you nothing.
     CONDITIONAL = {
       "entry_page" => "CASE WHEN is_entry THEN path END",
-      "event" => "CASE WHEN event_name <> 'pageview' THEN event_name END"
+      "event" => "CASE WHEN #{Event.custom_sql} THEN event_name END"
     }.freeze
 
     def self.select_expression(dimension)
@@ -216,7 +216,7 @@ module Analytics
       # is no NULL bucket to keep the row count aligned. Same rows either way, and
       # breakdown_batch_spec asserts exactly that, dimension by dimension.
       where += " AND is_entry" if @dimension == "entry_page"
-      where += " AND event_name <> 'pageview'" if @dimension == "event"
+      where += " AND #{Event.custom_sql}" if @dimension == "event"
 
       # Ordering by visitors then pageviews keeps the ranking stable when two
       # rows tie on visitors, so a table does not reshuffle between refreshes.

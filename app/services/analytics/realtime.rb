@@ -21,13 +21,15 @@ module Analytics
       @window = [window, MAX_WINDOW].min
     end
 
+    # The engagement beacon is left out: it is sent as the visitor LEAVES, so
+    # counting it would show someone as here for five minutes after they went.
     def call
       count = ActiveRecord::Base.connection.select_value(
         ActiveRecord::Base.sanitize_sql_array(
-          [<<~SQL, @site.id, @window.ago]
+          [<<~SQL, @site.id, @window.ago, Event::ENGAGEMENT]
             SELECT COUNT(DISTINCT visitor_hash)
             FROM events
-            WHERE site_id = ? AND occurred_at >= ?
+            WHERE site_id = ? AND occurred_at >= ? AND event_name <> ?
           SQL
         )
       ).to_i

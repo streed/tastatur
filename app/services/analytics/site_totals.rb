@@ -88,14 +88,28 @@ module Analytics
     def rows
       ActiveRecord::Base.connection.select_all(
         ActiveRecord::Base.sanitize_sql_array(
-          [<<~SQL, @site_ids]
-            SELECT site_id,
-                   SUM(pageviews)     AS pageviews,
-                   SUM(custom_events) AS custom_events,
-                   SUM(entries)       AS visits
-            FROM events_by_hour
-            WHERE site_id IN (?)
-            GROUP BY site_id
+          # custom_events less the engagement beacon, which events_by_hour counts
+          # and cannot be redefined not to; see CreateEngagementsByHour.
+          [<<~SQL, @site_ids, @site_ids]
+            SELECT h.site_id,
+                   h.pageviews,
+                   h.custom_events - COALESCE(g.engagements, 0) AS custom_events,
+                   h.visits
+            FROM (
+              SELECT site_id,
+                     SUM(pageviews)     AS pageviews,
+                     SUM(custom_events) AS custom_events,
+                     SUM(entries)       AS visits
+              FROM events_by_hour
+              WHERE site_id IN (?)
+              GROUP BY site_id
+            ) h
+            LEFT JOIN (
+              SELECT site_id, SUM(engagements) AS engagements
+              FROM engagements_by_hour
+              WHERE site_id IN (?)
+              GROUP BY site_id
+            ) g USING (site_id)
           SQL
         )
       ).to_a

@@ -120,9 +120,12 @@ module Billing
     #
     # pageviews + custom_events is every row in the events table: the two FILTER
     # clauses in events_by_hour partition on `event_name = 'pageview'` and its
-    # negation, so their sum is COUNT(*) with no third case. spec/services/billing/
-    # reconcile_usage_spec.rb asserts that against raw rows so the identity cannot
-    # quietly stop holding if a third event class is ever added.
+    # negation, so their sum is COUNT(*) with no third case. Less engagements, the
+    # engagement beacon's rows, which are stored and deliberately not metered
+    # (Ingest::RecordEvent skips the quota for them, and the meter must agree with
+    # the check). spec/services/billing/reconcile_usage_spec.rb asserts the result
+    # against raw rows so the identity cannot quietly stop holding if another
+    # event class is ever added.
     #
     # Reads the aggregate rather than the hypertable because it is orders of
     # magnitude smaller and, having timescaledb.materialized_only = false, still
@@ -130,12 +133,22 @@ module Billing
     def recorded_events_by_account(period_start, period_end)
       rows = ActiveRecord::Base.connection.select_all(
         ActiveRecord::Base.sanitize_sql_array(
-          [<<~SQL.squish, period_start, period_end]
+          [<<~SQL.squish, period_start, period_end, period_start, period_end]
             SELECT sites.account_id AS account_id,
-                   COALESCE(SUM(events_by_hour.pageviews + events_by_hour.custom_events), 0)::bigint AS events
-            FROM events_by_hour
-            JOIN sites ON sites.id = events_by_hour.site_id
-            WHERE events_by_hour.bucket >= ? AND events_by_hour.bucket < ?
+                   (COALESCE(SUM(h.events), 0) - COALESCE(SUM(g.engagements), 0))::bigint AS events
+            FROM (
+              SELECT site_id, SUM(pageviews + custom_events) AS events
+              FROM events_by_hour
+              WHERE bucket >= ? AND bucket < ?
+              GROUP BY site_id
+            ) h
+            JOIN sites ON sites.id = h.site_id
+            LEFT JOIN (
+              SELECT site_id, SUM(engagements) AS engagements
+              FROM engagements_by_hour
+              WHERE bucket >= ? AND bucket < ?
+              GROUP BY site_id
+            ) g ON g.site_id = h.site_id
             GROUP BY sites.account_id
           SQL
         ),

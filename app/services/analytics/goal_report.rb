@@ -79,7 +79,7 @@ module Analytics
 
       # A pageview goal must not be satisfied by a custom event that happens to
       # carry the same string, and vice versa.
-      kind_sql = goal.pageview? ? "event_name = 'pageview'" : "event_name <> 'pageview'"
+      kind_sql = goal.pageview? ? "event_name = 'pageview'" : "(#{Event.custom_sql})"
 
       # GROUPING SETS so one scan yields both the overall counts and the per-currency
       # revenue. The `()` set is the grand total; each `(currency)` set is one

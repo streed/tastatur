@@ -22,7 +22,8 @@ below is required to get numbers.
 ```
 
 `defer` keeps it off the critical path. The script is about <%= Tastatur::TRACKER_SIZE %> over the
-wire and makes one request per pageview. Visits from `localhost`, private
+wire and makes one request per pageview, and one more when the page is hidden
+or closed, which is what measures how long the visitor stayed. Visits from `localhost`, private
 network ranges and `file:` are ignored, so local development will not appear in
 your numbers.
 
@@ -342,7 +343,7 @@ proxy.
 |---|---|
 | `s` | Site key |
 | `u` | Absolute URL of the page or screen |
-| `n` | Event name. Defaults to `"pageview"` |
+| `n` | Event name. Defaults to `"pageview"`. `"$engagement"` is reserved for the script's leave beacon |
 | `r` | Referrer URL |
 | `w` | Viewport width in pixels, bucketed server-side |
 | `p` | Properties object |

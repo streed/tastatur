@@ -6,8 +6,8 @@ application by a wide margin: it runs once per pageview on every measured site.
 ## The tracker
 
 `lib/tracker/t.js`. Served unminified and unbundled, deliberately — a privacy tool
-should be readable by the people it makes claims to. 10,192 bytes raw, 4,070
-gzipped, 3,310 brotli. Those comments ship over the wire, which is the deal. The
+should be readable by the people it makes claims to. 11,316 bytes raw, 4,425
+gzipped, 3,597 brotli. Those comments ship over the wire, which is the deal. The
 size is published in six places and nothing checks them against the file, so when
 you edit it, re-measure and walk the list in
 [claims.md](../privacy/claims.md#also-avoid).
@@ -24,7 +24,7 @@ you edit it, re-measure and walk the list in
 |---|---|
 | `s` | the public site token |
 | `u` | current URL, **query string stripped except `utm_*`** |
-| `n` | event name (`pageview`, or a custom name) |
+| `n` | event name (`pageview`, a custom name, or `$engagement` — see below) |
 | `r` | `document.referrer` |
 | `w` | `window.innerWidth` |
 | `p` | custom properties, when the caller supplies them |
@@ -64,6 +64,46 @@ identifier for precisely the people who asked us not to.
 
 **Excluded by default:** `localhost`, `127.0.0.1`, `::1`, `*.local`, `192.168.*`,
 `file:` and `about:`. Development traffic should not pollute real statistics.
+
+### Engagement: the last page of a visit
+
+Visit duration is `MAX(occurred_at) - MIN(occurred_at)` over a session's rows
+(`Analytics::Summary`, `session_days`). With only pageviews the last row is the
+last pageview, so the final page of every visit counted as 0s and a one-page
+visit always lasted 0s — the average duration was the time spent on every page
+*but* the last.
+
+So on `visibilitychange` to hidden, and on `pagehide` as a backstop, the tracker
+sends one more beacon: the same `payload()`, named `$engagement`
+(`Event::ENGAGEMENT`). It carries no timer and nothing new; the row's
+`occurred_at`, the time it arrived, *is* the measurement. One per spell of the page
+being visible: switching back to the tab re-arms it, so a visitor who reads, tabs
+away and comes back is measured to the last time they left. Not `unload` or
+`beforeunload`, which are unreliable on mobile and evict the page from the
+back/forward cache.
+
+What the server does differently with it, all in `Ingest::RecordEvent`:
+
+- **It only continues a visit** (`Identifier#continuing`). No live session, no
+  row: a tab closed after sitting in the background past the timeout must not
+  open a phantom visit with no pageview in it. It does not carry a session over
+  from yesterday's salt either — the row would land under today's visitor hash
+  and add a visitor who did nothing today but leave. It does push the session
+  window back, since the visitor was on the page until then.
+- **It is not metered.** It skips `Billing::EventQuota`, and
+  `Billing::ReconcileUsage` subtracts it, so the meter and the check agree.
+- **No revenue, no properties**, whatever the request says.
+
+And it is **not a custom event** anywhere that counts them: the events panel,
+goals, funnels, Journeys, realtime and the events series all use
+`Event.custom_sql`, which excludes it. `events_by_hour.custom_events` still counts
+it — a continuous aggregate cannot be redefined without being rebuilt from raw
+events that are kept for less time than it is — so its readers subtract
+`engagements_by_hour`. See `CreateEngagementsByHour`.
+
+Anyone holding the public token can send one, as with every beacon. It can only
+extend a visit their own IP and user-agent already have open, inside Rack::Attack's
+per-IP allowance.
 
 ### Additional surfaces
 

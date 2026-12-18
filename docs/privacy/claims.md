@@ -132,7 +132,7 @@ say it is configurable per account, and say what enforces it.
 ## Also avoid
 
 - **Claiming a size the tracker does not have.** State measured numbers. The
-  current script is **10,192 bytes raw, 4,070 gzipped, 3,310 brotli**. Comments
+  current script is **11,316 bytes raw, 4,425 gzipped, 3,597 brotli**. Comments
   ship over the wire, so any edit to `lib/tracker/t.js` changes this.
 
   Nothing in the suite compares these to the file, so re-measuring by hand is the

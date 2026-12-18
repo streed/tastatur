@@ -26,7 +26,7 @@ module Analytics
   # the window is the supported mechanism, and once the raw rows are gone the
   # refresh removes the materialized ones.
   class ReconcileAggregates < ApplicationService
-    AGGREGATES = %w[events_by_hour visitor_days session_days].freeze
+    AGGREGATES = %w[events_by_hour engagements_by_hour visitor_days session_days].freeze
 
     # Refreshing is global across sites: the aggregates are not partitioned by
     # tenant, so recomputing a window recomputes every site's buckets in it.
